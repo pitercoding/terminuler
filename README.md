@@ -1,6 +1,8 @@
 # Terminuler
 
-A full-stack appointment booking application: customers pick a weekday, choose a free one-hour slot, enter their contact details and receive a confirmation email. It is built with a Go REST API, a Next.js frontend, PostgreSQL and Resend.
+Terminuler is a full-stack appointment booking system. Customers pick a weekday, choose a free one-hour slot, enter their contact details and get a confirmation email. An administrator signs in to a protected dashboard to see upcoming appointments, search and filter them, and cancel bookings.
+
+I built it as a portfolio project. It has a Next.js frontend, a Go REST API and a PostgreSQL database. Authentication is handled by Clerk and email by Resend. The project is tested with Go unit and integration tests and Playwright end-to-end tests, and it runs in GitHub Actions.
 
 **Live demo:** [terminuler.vercel.app](https://terminuler.vercel.app/) · **API:** [terminuler-api.onrender.com](https://terminuler-api.onrender.com/health)
 
@@ -17,44 +19,56 @@ A full-stack appointment booking application: customers pick a weekday, choose a
 
 ## Contents
 
+- [Demo and hosting](#demo-and-hosting)
 - [Screenshots](#screenshots)
 - [Features](#features)
-- [Business rules](#business-rules)
+- [Tech stack](#tech-stack)
 - [Architecture](#architecture)
-- [Technology stack](#technology-stack)
 - [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
 - [Database](#database)
-- [Configuration](#configuration)
-- [Local development](#local-development)
-- [Testing](#testing)
-- [API reference](#api-reference)
+- [Authentication and admin dashboard](#authentication-and-admin-dashboard)
 - [Email](#email)
-- [Security and abuse protection](#security-and-abuse-protection)
-- [Accessibility and UX](#accessibility-and-ux)
+- [Testing](#testing)
 - [CI](#ci)
-- [Deployment](#deployment)
-- [Engineering decisions](#engineering-decisions)
+- [Production deployment](#production-deployment)
+- [Security](#security)
+- [API](#api)
+- [Technical decisions](#technical-decisions)
 - [Known limitations](#known-limitations)
-- [Future development](#future-development)
+- [Project status](#project-status)
 - [License](#license)
+
+---
+
+## Demo and hosting
+
+| Component | Platform | URL |
+| --- | --- | --- |
+| Frontend (Next.js) | Vercel | [terminuler.vercel.app](https://terminuler.vercel.app/) |
+| Backend API (Go) | Render | [terminuler-api.onrender.com](https://terminuler-api.onrender.com/health) |
+| Database | PostgreSQL, used only by the API | private |
+| Admin authentication | Clerk (development instance) | – |
+| Email delivery | Resend | – |
+
+The public deployment is a demo. The admin dashboard only lets in one configured Clerk user, so visitors can try the booking flow but not the admin area. The API runs on Render's free tier, so after a period without traffic the first request can take up to about a minute while the service wakes up.
 
 ---
 
 ## Screenshots
 
-These screenshots come from the real application, running locally with the same code that is deployed.
+These screenshots show the public booking flow. They were taken before the **Admin** link was added to the page header, and the admin dashboard is not pictured yet.
 
 | Choose a date | Available times |
 | --- | --- |
 | ![Booking start screen with the date picker](docs/images/booking-start.png) | ![Available one-hour slots for a Monday, with 10:00 already booked](docs/images/available-slots.png) |
 
-In the **Available times** screenshot, 10:00 is missing because it was booked just before. Booked and past slots are never offered.
-
 | Customer details | Confirmation |
 | --- | --- |
 | ![Selected slot summary and the contact form](docs/images/customer-details.png) | ![Confirmation screen with date, time and email address](docs/images/booking-confirmation.png) |
 
-**Mobile.** On small screens the time grid switches from four columns to two. When a slot is selected, the page scrolls the contact form into view, because the form would otherwise appear below the fold.
+On small screens the time grid switches from four columns to two. When a slot is selected, the contact form scrolls into view.
 
 <p>
   <img src="docs/images/mobile-available-slots.png" alt="Mobile layout with a two-column time grid" width="280">
@@ -66,121 +80,88 @@ In the **Available times** screenshot, 10:00 is missing because it was booked ju
 
 ## Features
 
-### Customer booking flow
+### Public booking
 
-1. **Select a date** with the native date picker. Dates before today are disabled in the picker, and the backend enforces the same rule.
-2. **View available slots**: one-hour slots from 08:00 to 16:00, Monday to Friday. Booked slots and slots that have already started are left out.
-3. **Select a time**. The selected slot is summarized, with a **Change time** option.
-4. **Enter full name, email and phone.**
-5. **Confirm**. The appointment is stored, and the confirmation screen shows the date, time and email address.
-6. **Confirmation email** sent through Resend.
+- Pick a date. The date picker blocks past dates.
+- See the free **one-hour slots**, **Monday to Friday, 08:00–16:00**. That is eight slots per day, the last one starting at 15:00. Booked slots and slots that have already started are hidden. Bookings can be made up to 60 days ahead.
+- Enter **name, phone and email**, then confirm. The confirmation screen shows the date, time and email address.
+- **Double booking is handled.** If someone else takes the slot first, the API answers `409`. The page explains this, reloads the availability and keeps the details the customer already typed.
+- Loading, error and success states are shown for every step. Validation errors show the API's message. A rate-limited booking (`429`) asks the customer to wait. Other errors show a generic message.
+- Accessible, keyboard-friendly controls (native inputs, labelled fields, `aria-pressed` slots, focus management) and a responsive layout.
 
-Related behavior:
+### Admin dashboard (`/admin`)
 
-- **Double booking is handled.** If someone else books the same slot first, the API returns `409 Conflict`. The UI then explains the conflict, reloads the availability without the taken slot and keeps the details the customer already typed.
-- **Validation messages** from the API (`400`) are shown to the customer. Other failures get a generic message instead of technical details.
-- **Book another appointment** resets the flow from the confirmation screen.
+- Protected by **Clerk** sign-in. Only the user configured in `ADMIN_CLERK_USER_ID` can load data.
+- Lists the appointments **from today onwards**, ordered by date and time, with their status (**Confirmed** or **Cancelled**).
+- **Search** by customer name, email or phone, **filter by status**, and clear the filters.
+- **Cancel** a confirmed appointment after a confirmation dialog. The customer gets a cancellation email and the slot becomes bookable again.
+- Cancelled appointments stay in the list (**soft cancellation**), so the dashboard keeps a history of what was cancelled.
+- Table layout on desktop, stacked cards on mobile, plus a **Logout** button.
+- Clear messages for an expired session (`401`) and for a signed-in user who is not the admin (`403`).
+
+### Email (Resend)
+
+- A confirmation email is sent after each booking, and a cancellation email after each admin cancellation.
+- With `EMAIL_PROVIDER=log`, emails are written to the API log instead of being sent. Local development and the E2E tests use this mode.
 
 ### Backend
 
-- REST API built on Go's standard `net/http` with method-aware routing. There are three endpoints: [health](#get-health), [availability](#get-appointmentsavailability) and [create appointment](#post-appointments).
-- All booking rules are enforced on the server: weekdays, business hours, whole-hour one-hour slots, no past slots and a 60-day booking horizon.
-- A PostgreSQL unique constraint guarantees that a slot can only be booked once, even under concurrent requests.
-- Strict JSON decoding: unknown fields, trailing data and bodies over 1 MiB are rejected.
-- An in-memory sliding-window **rate limit** applies to appointment creation, with trusted-proxy-aware client identification.
-- Confirmation emails go through Resend. A `log` mode writes them to the log instead, for tests.
-- Embedded, idempotent database migrations.
-- HTTP server timeouts and graceful shutdown on `SIGINT`/`SIGTERM`.
-- A multi-stage Docker image that runs as a non-root user.
+- Go REST API on the standard library `net/http` router, layered as **handlers → services → repositories**.
+- All business rules are enforced on the server. The frontend only reflects them.
+- PostgreSQL with embedded migrations, a partial unique index against double booking, and soft cancellation.
+- Per-client **rate limiting** on appointment creation.
+- `/health` checks that the database answers, request access logs, security headers, explicit server timeouts and graceful shutdown.
 
 ---
 
-## Business rules
+## Tech stack
 
-All rules are enforced by the Go service ([`appointment_service.go`](backend/internal/services/appointment_service.go)). The frontend only reflects them.
-
-| Rule | Implementation |
-| --- | --- |
-| **Duration** | Exactly one hour. `end_time` must be `start_time` + 60 minutes. |
-| **Business hours** | Slots start between **08:00 and 15:00** and end between **09:00 and 16:00**, which gives 8 slots per day. |
-| **Whole hours only** | Start and end times must be on the hour (`HH:00`). |
-| **Weekdays** | Monday to Friday. Creating an appointment on a Saturday or Sunday returns `400`. Availability for a weekend date returns an empty list. |
-| **No past bookings** | A slot's start time must be strictly after the current time in the business timezone. Slots that have already started today are hidden. Booking them returns `400`. |
-| **Booking horizon** | Up to **60 days ahead**, counted from today in the business timezone (today + 60 days is still bookable). Later dates return `400` on creation and an empty list on availability. |
-| **Date format** | `YYYY-MM-DD`. An invalid date returns `400`. |
-| **Time format** | `HH:MM`. Single-digit hours such as `8:00` are accepted and normalized to `08:00` before storage and in the response. |
-| **Customer fields** | Name, phone and email are required. Surrounding whitespace is trimmed. Limits are 255, 50 and 255 characters, matching the column sizes. |
-| **Email** | Must be a plain address (`jane@example.com`). Display-name forms such as `Jane <jane@example.com>` are rejected. |
-| **Conflicts** | A second booking for the same date and start time violates the `unique_appointment_slot` constraint and returns `409`. |
-| **Timezone** | "Now" and "today" are evaluated in `APP_TIMEZONE` (default `UTC`). Dates and times are stored as wall-clock values (`DATE`, `TIME`) in that timezone. |
+| Layer | Technology | Version (from the project files) |
+| --- | --- | --- |
+| Frontend | Next.js (App Router) | 16.3.8 |
+| | React | 19.2.8 |
+| | TypeScript | 5.9 |
+| | Tailwind CSS | 4.3 (via `@tailwindcss/postcss`) |
+| | Clerk (`@clerk/nextjs`) | 7.9 |
+| | ESLint (`eslint-config-next`) | 9 |
+| Backend | Go, standard library `net/http` | 1.26.2 (`go.mod`) |
+| | Clerk Go SDK (`clerk-sdk-go/v2`) | v2.7.0 |
+| | pgx (through `database/sql`) | v5.11.0 |
+| | golang-migrate | v4.20.1 |
+| | resend-go | v4.7.0 |
+| | godotenv | v1.5.1 |
+| Database | PostgreSQL | 18 (Docker image and CI) |
+| Testing | Go `testing`, Playwright (Chromium) | Playwright 1.63 |
+| Infrastructure | Docker, Docker Compose, GitHub Actions, Vercel, Render | Node 22 in CI |
 
 ---
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Browser["Browser<br/>(React client components)"]
-    subgraph Vercel
-        Next["Next.js app<br/>page + API route handlers<br/>/api/appointments/*"]
-    end
-    subgraph Render
-        API["Go REST API<br/>net/http"]
-        DB[("PostgreSQL")]
-    end
-    Resend["Resend"]
-    Inbox["Customer inbox"]
-
-    Browser -- "same-origin fetch<br/>/api/appointments/*" --> Next
-    Next -- "server-side fetch (API_URL)<br/>+ X-Real-IP" --> API
-    API -- "SQL (pgx)" --> DB
-    API -- "confirmation email<br/>(after the booking is stored)" --> Resend
-    Resend --> Inbox
+```text
+Browser
+   │  same-origin requests only: /api/appointments/*, /api/admin/*
+   ▼
+Next.js on Vercel
+   │  pages + route handlers (the API proxy)
+   │  adds Clerk session token (admin) or X-Real-IP + X-Proxy-Secret (booking)
+   ▼
+Go API on Render
+   ├── PostgreSQL   appointments (business data)
+   ├── Clerk        verifies admin session tokens
+   └── Resend       confirmation and cancellation emails
 ```
 
-### Request flow
+- **The browser never calls the Go API directly.** It calls Next.js route handlers on its own origin, and they forward the request to the API at `API_URL`, which is a server-only variable. The API therefore needs no CORS configuration.
+- **Secrets stay on the server.** `API_PROXY_SECRET`, `CLERK_SECRET_KEY` and the API URL are only read by server code. The only value exposed to the browser is the Clerk publishable key (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`), which is public by design.
+- **For admin requests**, the route handler reads the Clerk session and forwards its token as `Authorization: Bearer …`. The Go API verifies the token and checks the user ID itself.
+- **For bookings**, the route handler forwards the client IP in `X-Real-IP` together with `X-Proxy-Secret`, so the API's rate limiter can tell customers apart.
+- **The Go API owns the business rules**: slot validation, availability, double-booking protection, cancellation and email.
+- **PostgreSQL** stores the appointments. It is only reachable by the API.
 
-1. The browser only talks to its own origin: `GET /api/appointments/availability` and `POST /api/appointments`.
-2. These **Next.js route handlers** ([`frontend/src/app/api`](frontend/src/app/api)) forward the request to the Go API at `API_URL`. They pass the API's status code, JSON body and `Retry-After` header back to the browser. An error without a JSON body keeps its status and gets `{"error": "appointment API responded with status …"}`. Only when the API cannot be reached do they answer `502 {"error": "failed to connect to appointment API"}`.
-3. The Go API is layered as **routes → handlers → services → repositories**:
-   - handlers decode and encode HTTP and map errors to status codes
-   - the service holds the business rules and triggers the email
-   - the repository runs SQL and turns a unique violation into a conflict error
-4. After the appointment is committed, the service sends the confirmation email through Resend **before** responding. The email is best effort: a failure is logged and the booking still succeeds.
+The proxy is not the security boundary: the Go API is publicly reachable and does all validation, authorization and rate limiting itself.
 
-### Why the browser does not call the Go API directly
-
-- **No CORS surface.** The API sends no CORS headers because no browser code calls it cross-origin.
-- **The backend URL stays server-side.** `API_URL` is a server-only variable (not `NEXT_PUBLIC_*`), so it is not bundled into client JavaScript.
-- **Client IP forwarding.** The proxy passes the caller's IP to the API in `X-Real-IP`, and the rate limiter uses it (see [Rate limiting](#rate-limiting)).
-
-The proxy is **not** an access-control boundary: the Go API is itself publicly reachable. All validation and rate limiting live in the Go API, not in the proxy.
-
----
-
-## Technology stack
-
-| Layer | Technology | Version | Notes |
-| --- | --- | --- | --- |
-| Frontend | [Next.js](https://nextjs.org) (App Router) | 16.3.5 | Page plus route handlers used as an API proxy |
-| | React | 19.2.8 | |
-| | TypeScript | 5.9 | |
-| | Tailwind CSS | 4.3 | Via `@tailwindcss/postcss` |
-| | ESLint | 9 | `eslint-config-next` |
-| | Geist font | – | Loaded with `next/font` |
-| Backend | Go | 1.26.2 (`go.mod`) | Standard library `net/http` router (method-aware patterns) |
-| | [pgx](https://github.com/jackc/pgx) | v5.11.0 | Used through `database/sql` (`pgx/v5/stdlib`) |
-| | [golang-migrate](https://github.com/golang-migrate/migrate) | v4.20.1 | Migrations embedded with `embed.FS` |
-| | [resend-go](https://github.com/resend/resend-go) | v4.7.0 | Transactional email |
-| | [godotenv](https://github.com/joho/godotenv) | v1.5.1 | Optional `.env` loading |
-| Database | PostgreSQL | 18 (Docker image) | |
-| Testing | Go `testing` | – | Unit and integration (`-tags=integration`) tests, race detector in CI |
-| | [Playwright](https://playwright.dev) | 1.63.0 | Chromium end-to-end tests |
-| Infrastructure | Docker / Docker Compose | – | Local PostgreSQL. Multi-stage API image (`golang:1.26-alpine` → `alpine:3.22`) |
-| | GitHub Actions | – | Checks, tests and E2E |
-| | Vercel | – | Frontend hosting |
-| | Render | – | API hosting and managed PostgreSQL |
-| | Resend | – | Email delivery |
+> Naming note: [`frontend/src/proxy.ts`](frontend/src/proxy.ts) is the Next.js 16 *proxy* file (formerly `middleware.ts`). It only runs `clerkMiddleware()` so the session is available to pages and route handlers. The **API proxy** is the set of route handlers under [`frontend/src/app/api`](frontend/src/app/api).
 
 ---
 
@@ -188,169 +169,111 @@ The proxy is **not** an access-control boundary: the Go API is itself publicly r
 
 ```text
 terminuler/
-├── .github/workflows/ci.yml          # CI: Go checks/tests, frontend checks, Playwright E2E
-├── docker-compose.yml                # Local PostgreSQL 18 (host port 5433)
-├── .env.example                      # Template for the repository-root .env
-├── docs/images/                      # README screenshots
+├── .github/workflows/ci.yml        # CI: Go checks/tests, frontend checks, Playwright E2E
+├── docker-compose.yml              # Local PostgreSQL 18 (host port 5433)
+├── .env.example                    # Template for the repository-root .env
+├── docs/images/                    # README screenshots
+├── LICENSE
 │
-├── backend/                          # Go API (module github.com/pitercoding/terminuler)
-│   ├── Dockerfile                    # Multi-stage build: api + migrate binaries
+├── backend/                        # Go API (module github.com/pitercoding/terminuler)
+│   ├── Dockerfile                  # Multi-stage image with the api and migrate binaries
 │   ├── cmd/
-│   │   ├── api/                      # HTTP server: wiring, timeouts, graceful shutdown
-│   │   ├── migrate/                  # Applies pending migrations and exits
-│   │   └── e2edb/                    # Creates/migrates/empties the *_test database for E2E
+│   │   ├── api/                    # HTTP server: wiring, timeouts, graceful shutdown
+│   │   ├── migrate/                # Applies pending migrations and exits
+│   │   └── e2edb/                  # Creates, migrates and empties the *_test database for E2E
 │   └── internal/
-│       ├── config/                   # Environment variables, defaults and validation
-│       ├── database/                 # Connection, migration runner
-│       │   └── migrations/           # Embedded SQL migrations
-│       ├── handlers/                 # HTTP handlers, JSON decoding, error mapping
-│       ├── services/                 # Business rules: availability and booking validation
-│       ├── repositories/             # SQL queries; unique violation → conflict
-│       ├── email/                    # Sender interface, Resend and log implementations
-│       ├── ratelimit/                # Sliding-window limiter, client IP resolver, middleware
-│       ├── routes/                   # Route registration
-│       └── models/                   # Appointment model
+│       ├── auth/                   # Clerk token verification, admin-only middleware
+│       ├── config/                 # Environment variables, defaults and validation
+│       ├── database/               # Connection pool, migration runner
+│       │   └── migrations/         # Embedded SQL migrations
+│       ├── email/                  # Sender interface, Resend and log implementations
+│       ├── handlers/               # HTTP handlers, JSON decoding, error mapping
+│       ├── middleware/             # Security headers, access log
+│       ├── models/                 # Appointment model and status
+│       ├── ratelimit/              # Sliding-window limiter, client IP resolver
+│       ├── repositories/           # SQL queries
+│       ├── routes/                 # Route registration
+│       └── services/               # Business rules
 │
-└── frontend/                         # Next.js application
-    ├── playwright.config.ts          # Starts API + Next.js for E2E runs
+└── frontend/                       # Next.js application
+    ├── next.config.ts              # Security headers, x-powered-by disabled
+    ├── playwright.config.ts        # Starts the API and Next.js for E2E runs
     ├── src/
+    │   ├── proxy.ts                # Clerk middleware (Next.js 16 "proxy" file)
     │   ├── app/
-    │   │   ├── page.tsx              # Booking flow (client component, state machine)
-    │   │   ├── layout.tsx            # Root layout, metadata, font
-    │   │   └── api/appointments/     # Route handlers proxying to the Go API
-    │   ├── components/               # DateSelector, TimeSlotGrid, AppointmentForm, ...
-    │   ├── services/                 # Typed fetch client for the proxy routes
-    │   └── lib/                      # Date formatting, reduced-motion-aware scrolling
-    └── tests/e2e/                    # Playwright specs and helpers
+    │   │   ├── page.tsx            # Public booking flow
+    │   │   ├── admin/              # Admin dashboard (layout requires a session)
+    │   │   └── api/                # Route handlers proxying to the Go API
+    │   ├── components/             # DateSelector, TimeSlotGrid, AppointmentForm, ...
+    │   ├── lib/                    # API proxy helpers, date formatting, scrolling
+    │   └── services/               # Typed fetch client for the route handlers
+    └── tests/e2e/                  # Playwright specs
 ```
 
 ---
 
-## Database
-
-### Schema
-
-A single table, created by [`000001_create_appointments.up.sql`](backend/internal/database/migrations/000001_create_appointments.up.sql):
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `BIGSERIAL` | Primary key |
-| `appointment_date` | `DATE NOT NULL` | Calendar date in the business timezone |
-| `start_time` | `TIME NOT NULL` | e.g. `09:00` |
-| `end_time` | `TIME NOT NULL` | e.g. `10:00` |
-| `customer_name` | `VARCHAR(255) NOT NULL` | |
-| `customer_phone` | `VARCHAR(50) NOT NULL` | |
-| `customer_email` | `VARCHAR(255) NOT NULL` | |
-| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | |
-
-```sql
-CONSTRAINT unique_appointment_slot UNIQUE (appointment_date, start_time)
-```
-
-### How double booking is prevented
-
-Availability is only a snapshot, so two customers can both see the same slot as free. The service does **not** check for a conflict with a `SELECT` before inserting, because that check could itself race. It inserts directly and lets PostgreSQL decide: the unique constraint allows exactly one row per `(appointment_date, start_time)`. Any concurrent insert for the same slot fails with SQLSTATE `23505`. The repository maps that code to `ErrAppointmentConflict`, and the handler returns `409 Conflict`.
-
-This is covered at three levels:
-
-- an integration test fires concurrent inserts for one slot and asserts exactly one succeeds
-- handler and service unit tests check the `409` mapping
-- a Playwright test books the same slot from two browser contexts
-
-### Migrations
-
-- The SQL files are embedded into the binaries (`//go:embed *.sql`) and applied with golang-migrate. It records the applied version and holds a database lock while migrating, so running migrations repeatedly or concurrently is safe.
-- `go run ./cmd/migrate` (from `backend/`) applies pending migrations against `DATABASE_URL`.
-- **The API does not migrate on startup when run with `go run ./cmd/api`.** Locally, run the migrate command first.
-- The Docker image runs `./migrate && exec ./api`, so every container start applies migrations before serving.
-
-### Databases per environment
-
-| Database | Used by | Notes |
-| --- | --- | --- |
-| `terminuler` (Docker Compose) | Local development | Persisted in the `terminuler-postgres-data` volume |
-| Temporary schema `test_<timestamp>` | Integration tests | Created inside the database in `TEST_DATABASE_URL`, migrated, then dropped. Existing data is not touched. |
-| `terminuler_test` | Playwright E2E | Created if missing, migrated and **emptied on every run** by `cmd/e2edb`. That command refuses any database whose name does not end in `_test`. |
-| Render PostgreSQL | Production | Connection string provided through `DATABASE_URL` |
-
----
-
-## Configuration
-
-### Backend (Go API)
-
-The API reads environment variables. For local development it also loads a `.env` file, looking first in the working directory and then in its parent. Running from `backend/` therefore picks up the repository-root `.env`. **Variables already set in the environment always win over the file.** Invalid values stop the API at startup with a descriptive error.
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | **Yes** | – | PostgreSQL connection string. |
-| `PORT` | No | `8080` | HTTP port. |
-| `APP_TIMEZONE` | No | `UTC` | IANA timezone for business hours, "today" and the booking horizon, e.g. `Europe/Berlin`. The timezone database is embedded in the binary. |
-| `APPOINTMENT_RATE_LIMIT` | No | `5` | Appointment creations allowed per client per minute. Must be a positive integer. |
-| `TRUSTED_PROXIES` | No | *(empty)* | Comma-separated CIDRs or IPs allowed to supply the client IP in `X-Real-IP`. When empty, the header is ignored. |
-| `EMAIL_PROVIDER` | No | `resend` | `resend` sends real emails. `log` only writes them to the API log. Any other value is rejected. |
-| `RESEND_API_KEY` | When `EMAIL_PROVIDER=resend` | – | Resend API key. If it is missing, startup fails rather than silently skipping emails. |
-| `RESEND_FROM_EMAIL` | No | `onboarding@resend.dev` | Sender address. The default testing sender only delivers to the Resend account owner, so use an address on a domain verified in Resend. |
-
-### Docker Compose (local PostgreSQL)
-
-| Variable | Description |
-| --- | --- |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Used by `docker-compose.yml` to initialize the container. They must match the credentials in `DATABASE_URL`. |
-
-### Tests
-
-| Variable | Used by | Description |
-| --- | --- | --- |
-| `TEST_DATABASE_URL` | Go integration tests | **Must be set in the shell.** The integration tests read it with `os.Getenv` and do not load `.env`. |
-| `E2E_DATABASE_URL` | Playwright | Optional. Read from the environment or the root `.env`. It defaults to `DATABASE_URL` with the database name replaced by `terminuler_test`, and the name must end in `_test`. |
-
-### Frontend (Next.js)
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `API_URL` | No (local) / **Yes** (production) | `http://localhost:8080` | Base URL of the Go API, read only by the server-side route handlers. Locally it can go in `frontend/.env.local` or be omitted. |
-
-> **Secrets.** `.env` and `.env.*` files are git-ignored (only `.env.example` is committed), and `backend/.dockerignore` keeps them out of the Docker build context. Real credentials, especially `RESEND_API_KEY` and production `DATABASE_URL` values, must only live in local `.env` files or in the hosting providers' environment settings. They must never be committed.
-
----
-
-## Local development
+## Getting started
 
 ### Prerequisites
 
-| Tool | Version |
+| Tool | Version / notes |
 | --- | --- |
-| Git | any recent |
-| Go | 1.26.2 or newer (from `backend/go.mod`) |
+| Git | any recent version |
+| Go | 1.26.2 or newer (`backend/go.mod`) |
 | Node.js + npm | Node 22 (the version used in CI) |
-| Docker with Compose | For the local PostgreSQL 18 container |
+| Docker with Compose | Runs PostgreSQL. You don't need a local PostgreSQL installation. |
+| Clerk account | Free. A **development instance** provides the keys the frontend needs to start. |
+| Resend account | Optional. Not needed if you use `EMAIL_PROVIDER=log`. |
 
-A Resend account is **not** required for local development if you use `EMAIL_PROVIDER=log`.
-
-### 1. Clone and configure
+### 1. Clone
 
 ```bash
 git clone https://github.com/pitercoding/terminuler.git
 cd terminuler
+```
+
+### 2. Configure environment variables
+
+The project uses two env files, both git-ignored:
+
+| File | Read by |
+| --- | --- |
+| `.env` (repository root) | Docker Compose, the Go API and the Playwright config |
+| `frontend/.env.local` | Next.js |
+
+Create the root `.env` from the template:
+
+```bash
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 ```
 
-Edit `.env`:
+Then edit `.env`:
 
 - Replace `change_me` in **both** `POSTGRES_PASSWORD` and `DATABASE_URL` with the same password.
-- To run without Resend, set `EMAIL_PROVIDER=log`. Confirmation emails then appear in the API log.
-- If you keep `EMAIL_PROVIDER=resend`, put a real key in `RESEND_API_KEY`. Otherwise every send fails. Bookings still succeed, but each failure is logged.
+- Set `EMAIL_PROVIDER=log` to run without Resend. Emails will then appear in the API log.
+- Set `CLERK_SECRET_KEY` to the secret key of your Clerk development instance (Clerk Dashboard → API keys).
+- Leave `ADMIN_CLERK_USER_ID=change_me` for now. You will set it in [step 6](#6-set-up-the-admin-user).
 
-### 2. Start PostgreSQL
+Create `frontend/.env.local`:
+
+```bash
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+CLERK_SECRET_KEY=sk_test_...
+# Optional locally: defaults to http://localhost:8080 outside production
+API_URL=http://localhost:8080
+```
+
+`CLERK_SECRET_KEY` must be the same key in both files. Next.js does not read the root `.env`.
+
+### 3. Start PostgreSQL
 
 ```bash
 docker compose up -d
 ```
 
-PostgreSQL listens on **`localhost:5433`**, not the default 5432, so it does not collide with a local installation.
+This starts the `postgres` service (container `terminuler-postgres`, image `postgres:18`) on **`localhost:5433`**, so it doesn't collide with a local PostgreSQL on 5432. Data is stored in the `terminuler-postgres-data` volume. The database, user and password come from `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`.
 
-### 3. Run migrations and start the API
+### 4. Run migrations and start the API
 
 ```bash
 cd backend
@@ -358,14 +281,14 @@ go run ./cmd/migrate
 go run ./cmd/api
 ```
 
-The API runs on `http://localhost:8080`. Check it with:
+`go run ./cmd/api` does **not** run migrations, so run `cmd/migrate` first and again after pulling new migrations. Only the Docker image runs migrations automatically. The API loads the root `.env` (it looks in `./.env`, then `../.env`). It refuses to start if a required variable is missing or invalid.
 
 ```bash
 curl http://localhost:8080/health
 # {"status":"ok"}
 ```
 
-### 4. Start the frontend
+### 5. Start the frontend
 
 In a second terminal:
 
@@ -375,84 +298,160 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. The route handlers use `http://localhost:8080` by default. To point them elsewhere, create `frontend/.env.local`:
+### 6. Set up the admin user
 
-```bash
-API_URL=http://localhost:8080
-```
+1. Open `http://localhost:3000/admin` (or click **Admin**). You are redirected to Clerk's hosted sign-in page for your development instance. Sign up or sign in.
+2. Until the admin user is configured, the dashboard says your account does not have access (`403`).
+3. Copy your user ID (`user_...`) from Clerk Dashboard → Users, put it in `ADMIN_CLERK_USER_ID` in the root `.env`, and restart the API.
+4. Reload `/admin`. Bookings you make on the home page now appear there.
 
 ### Local URLs
 
 | Service | URL |
 | --- | --- |
 | Frontend (Next.js dev server) | `http://localhost:3000` |
+| Admin dashboard | `http://localhost:3000/admin` |
 | Go API | `http://localhost:8080` |
 | PostgreSQL | `localhost:5433` |
 | E2E API / web (started by Playwright) | `http://localhost:8081` / `http://localhost:3001` |
 
 ---
 
+## Environment variables
+
+Never commit real values. `.env` and `.env.*` files are git-ignored (only `.env.example` is committed), and `backend/.dockerignore` keeps them out of the Docker build context.
+
+### Backend (Go API): root `.env` locally, Render in production
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | **Yes** | – | PostgreSQL connection string |
+| `CLERK_SECRET_KEY` | **Yes** | – | Verifies admin session tokens. Must be from the same Clerk instance as the frontend keys. |
+| `ADMIN_CLERK_USER_ID` | **Yes** | – | Clerk user ID (`user_...`) of the only user allowed on `/admin` endpoints |
+| `PORT` | No | `8080` | HTTP port (Render sets it) |
+| `APP_TIMEZONE` | No | `UTC` | IANA timezone for business hours and "today", e.g. `Europe/Berlin` |
+| `APPOINTMENT_RATE_LIMIT` | No | `5` | Bookings allowed per client per minute |
+| `TRUSTED_PROXIES` | No | empty | Comma-separated CIDRs/IPs allowed to send `X-Real-IP` (the template sets localhost) |
+| `API_PROXY_SECRET` | No (needed in production) | empty | Shared secret sent by the Next.js proxy in `X-Proxy-Secret`. At least 32 characters, e.g. `openssl rand -hex 32`. |
+| `EMAIL_PROVIDER` | No | `resend` | `resend` sends emails, `log` only logs them |
+| `RESEND_API_KEY` | When `EMAIL_PROVIDER=resend` | – | Resend API key |
+| `RESEND_FROM_EMAIL` | No | `onboarding@resend.dev` | Sender address (see [Email](#email)) |
+
+### Docker Compose and tests: root `.env`
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Initialize the local PostgreSQL container. They must match `DATABASE_URL`. |
+| `TEST_DATABASE_URL` | Go integration tests. **Must be exported in the shell**, because the tests do not read `.env`. |
+| `E2E_DATABASE_URL` | Optional. Database for Playwright. Defaults to `DATABASE_URL` with the database renamed to `terminuler_test`. The name must end in `_test`. |
+
+### Frontend (Next.js): `frontend/.env.local` locally, Vercel in production
+
+| Variable | Exposure | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Public (bundled into the browser) | Clerk publishable key |
+| `CLERK_SECRET_KEY` | Server-only | Clerk secret key. Same instance, and the same value as the API's. |
+| `API_URL` | Server-only | Base URL of the Go API. Defaults to `http://localhost:8080` outside production. Required in production, where a missing value makes the route handlers answer `503`. |
+| `API_PROXY_SECRET` | Server-only | Must equal the API's `API_PROXY_SECRET`. Never prefix it with `NEXT_PUBLIC_`. |
+
+**Shared between Vercel and Render:** `CLERK_SECRET_KEY` (same Clerk instance) and `API_PROXY_SECRET` (same value).
+
+---
+
+## Database
+
+The API uses a single `appointments` table, created and changed by two migrations in [`backend/internal/database/migrations`](backend/internal/database/migrations):
+
+1. `000001_create_appointments`: the date, start and end times, customer name, phone and email, and `created_at`.
+2. `000002_add_appointment_status`: adds `status` (`confirmed` or `cancelled`) and `cancelled_at`, with check constraints that keep them consistent.
+
+**Soft cancellation.** Cancelling an appointment sets `status = 'cancelled'` and `cancelled_at`. The row is never deleted.
+
+**Double-booking protection.** A partial unique index on `(appointment_date, start_time) WHERE status = 'confirmed'` allows at most one confirmed appointment per slot. A cancelled appointment therefore frees its slot for a new booking. The API does not check-then-insert, which would race. It inserts directly, and PostgreSQL rejects a concurrent duplicate with a unique violation, which the API maps to `409 Conflict`. Cancelling is a single conditional `UPDATE`, so cancelling the same appointment twice succeeds only once.
+
+**Migrations** are embedded in the Go binaries and applied with golang-migrate, which records the applied version and takes a database lock. Running migrations repeatedly or concurrently is therefore safe.
+
+| How | When |
+| --- | --- |
+| `go run ./cmd/migrate` (from `backend/`) | Locally, before starting the API |
+| `./migrate && exec ./api` in the Docker image | On every container start (production) |
+| `go run ./cmd/e2edb` | Before each E2E run. It also empties the test database. |
+
+---
+
+## Authentication and admin dashboard
+
+Clerk handles sign-in. The app has no user table of its own, and there is a single admin, identified by Clerk user ID.
+
+Protection is checked at three levels:
+
+1. **Admin page.** [`frontend/src/app/admin/layout.tsx`](frontend/src/app/admin/layout.tsx) calls `auth.protect()`, so a signed-out visitor is redirected to Clerk's sign-in page before anything is rendered.
+2. **Admin route handlers.** `/api/admin/*` answer `401` when there is no Clerk session. Otherwise they forward the session token to the API.
+3. **Go API.** `/admin/*` routes verify the token with the Clerk Go SDK (`401` if it is missing or invalid) and compare its subject with `ADMIN_CLERK_USER_ID` (`403` for any other user).
+
+The Go API is the authority: any signed-in Clerk user can open the page, but only the configured admin can read or cancel appointments.
+
+Logout uses Clerk's `SignOutButton` and returns to `/admin`, which shows the sign-in page again.
+
+---
+
+## Email
+
+Emails are sent through an `email.Sender` interface. `EMAIL_PROVIDER` selects the implementation at startup.
+
+| `EMAIL_PROVIDER` | Behavior |
+| --- | --- |
+| `resend` (default) | Sends "Appointment confirmation" and "Appointment cancelled" HTML emails through the Resend API. Requires `RESEND_API_KEY`, otherwise the API does not start. |
+| `log` | Writes the email details to the API log and never fails. Used in local development and E2E tests. |
+
+- Emails are sent **after** the booking or cancellation is stored. A send failure is logged and the request still succeeds, so a flaky email provider cannot make a stored booking look failed. Emails are not retried.
+- Each Resend request has a 10-second timeout, shorter than the server's 20-second write timeout.
+- The customer name is HTML-escaped before it goes into the email body.
+- **Sender address.** Without `RESEND_FROM_EMAIL`, the API uses Resend's testing sender `onboarding@resend.dev`. No custom domain is configured in this project. Resend only delivers mail from that testing sender to the Resend account owner's own address. Sending to any customer requires a sender on a domain verified in Resend.
+
+---
+
 ## Testing
 
-The project is tested at four levels: Go unit tests, Go integration tests against PostgreSQL, static checks and a production build of the frontend, and Playwright end-to-end tests through the whole stack.
-
-### Backend unit tests
+### Backend tests
 
 ```bash
 cd backend
-go test ./...
+go test ./...                                    # unit tests
+go vet ./...                                     # static checks
+go vet -tags=integration ./...
+gofmt -l .                                       # lists unformatted files (CI fails if any)
 ```
 
-These cover configuration parsing, the booking rules (horizon, past slots, timezone handling, normalization), handler status codes and JSON handling, route and method registration, the limiter (sliding window, concurrency, sweeping), client IP resolution (trusted proxies, spoofing, IPv6) and the log email sender. The clock is injected, so time-dependent rules are tested deterministically.
+The unit tests cover configuration parsing, booking rules (business hours, horizon, past slots, timezones, phone/email validation), handler status codes and JSON handling, the JSON content-type check, routes and methods, admin authorization (`401`/`403`), the rate limiter and client IP resolution, security headers and access logging, the health check, the log email sender and the E2E database guard. The clock is injected, so time-dependent rules are deterministic.
 
-### Race detector
-
-```bash
-go test -race ./...
-```
-
-CI runs both unit and integration tests with `-race`. The race detector requires cgo and a C compiler. On Windows without a 64-bit GCC toolchain it will not build, so use the tests without `-race` or rely on CI.
-
-### Integration tests
-
-Integration tests are behind the `integration` build tag. They connect to a real PostgreSQL, create an isolated schema, apply the migrations, and drop the schema at the end. They exercise the repository and the full service → repository flow, including the concurrent-booking test.
-
-`TEST_DATABASE_URL` must be exported in the shell, because it is **not** read from `.env`:
+**Integration tests** run against a real PostgreSQL behind the `integration` build tag. Each run creates its own schema, applies the migrations and drops the schema at the end. The tests cover the repository and the service → repository flow, including concurrent bookings of the same slot and soft cancellation. `TEST_DATABASE_URL` must be set in the shell:
 
 ```bash
 # bash
 TEST_DATABASE_URL="postgres://terminuler:<password>@localhost:5433/terminuler" \
-  go test -tags=integration ./...
+  go test -count=1 -tags=integration ./...
 ```
 
 ```powershell
 # PowerShell
 $env:TEST_DATABASE_URL = "postgres://terminuler:<password>@localhost:5433/terminuler"
-go test -tags=integration ./...
+go test -count=1 -tags=integration ./...
 ```
 
-With the tag set, `./...` runs the unit tests as well.
-
-### Formatting and vet (as in CI)
-
-```bash
-cd backend
-gofmt -l .
-go vet ./...
-go vet -tags=integration ./...
-```
+CI runs both suites with `-race`. The race detector needs cgo and a C compiler, so on Windows without a 64-bit GCC toolchain, run the tests without `-race`.
 
 ### Frontend checks
 
 ```bash
 cd frontend
-npx next typegen     # generates next-env.d.ts and route types (not committed)
-npx tsc --noEmit
-npm run lint
-npm run build
+npx next typegen          # generates next-env.d.ts and route types (not committed)
+npx tsc --noEmit          # type check
+npm run lint              # ESLint
+npm run build             # production build (needs NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY)
 ```
 
-### End-to-end tests (Playwright)
+### End-to-end (Playwright)
 
 ```bash
 cd frontend
@@ -461,82 +460,114 @@ npm run test:e2e                    # headless
 npm run test:e2e:ui                 # Playwright UI mode
 ```
 
-How the E2E setup works ([`playwright.config.ts`](frontend/playwright.config.ts)):
+Requirements: PostgreSQL running (`docker compose up -d`), Go installed, and the Clerk keys in `frontend/.env.local` or the environment.
 
-- **Real stack, real browser.** The tests drive Chromium through browser → Next.js route handlers → Go API → PostgreSQL. Nothing is mocked.
-- **Playwright starts its own servers.** The API runs on port **8081** via `go run ./cmd/e2edb && go run ./cmd/api`. The frontend runs on port **3001** as a production build (`npm run build && npm run start`), because a second `next dev` cannot run next to the development server. This lets the E2E suite run while the dev servers are up. Running servers are never reused.
-- **Separate database.** `cmd/e2edb` creates `terminuler_test` if it is missing, migrates it and truncates `appointments` before the API starts. It refuses to touch any database whose name does not end in `_test`.
-- **No real emails.** The API runs with `EMAIL_PROVIDER=log`.
-- **Rate limit raised** to 1000/min, since all bookings come from one machine. The limiter has its own unit tests.
-- **Only PostgreSQL must already be running** (`docker compose up -d`), and Go must be installed.
+[`playwright.config.ts`](frontend/playwright.config.ts) starts its own servers, so the tests can run while the dev servers are up:
 
-The two scenarios:
+- **API on port 8081.** `go run ./cmd/e2edb && go run ./cmd/api`, with `EMAIL_PROVIDER=log` and the rate limit raised to 1000/min. `e2edb` creates, migrates and empties `terminuler_test`, and refuses any database whose name does not end in `_test`.
+- **Frontend on port 3001.** A production build (`npm run build && npm run start`).
 
-| Spec | What it verifies |
+| Spec | What it covers |
 | --- | --- |
-| [`booking.spec.ts`](frontend/tests/e2e/booking.spec.ts) | A full booking: choose a date, select the first free slot (`aria-pressed`), fill in details, then `POST` returns **201** and the confirmation screen shows the date, time and email. Choosing the same date again no longer offers the booked slot. |
-| [`booking-conflict.spec.ts`](frontend/tests/e2e/booking-conflict.spec.ts) | Two browser contexts ("Alice" and "Bob") select the same slot. Alice books first, and Bob's booking returns **409**. Bob sees the conflict message, the form closes, and the availability reloads without the taken slot. His details are kept, and he books another slot. |
+| `booking.spec.ts` | A full booking from date selection to the confirmation screen. The booked slot is no longer offered afterwards. |
+| `booking-conflict.spec.ts` | Two browsers pick the same slot. The second booking gets `409`, sees the conflict message, keeps its details and books another slot. |
+| `security.spec.ts` | Security headers and no `x-powered-by`; `/admin` redirects without a session; `/api/admin/*` return `401` without a session; a non-JSON booking gets `415`; invalid JSON gets the API's `400`. |
+| `api-proxy.spec.ts` | Proxy helper behavior: status and `Retry-After` forwarding, `no-store`, `502`/`504` when the API is unreachable or slow, `204` pass-through, the JSON content-type check. |
 
-On failure, Playwright keeps traces and screenshots in `frontend/test-results/`.
+On failure, traces and screenshots are kept in `frontend/test-results/`.
 
 ---
 
-## API reference
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and every pull request targeting `main`. A newer push to the same ref cancels the run in progress, and the workflow has read-only repository permissions.
+
+| Job | Steps |
+| --- | --- |
+| **Backend (Go)** | `gofmt -l` check, `go vet` (with and without the `integration` tag), `go test -race ./...`, `go test -race -tags=integration ./...` against a PostgreSQL 18 service container |
+| **Frontend (Next.js)** | Node 22, `npm ci`, `next typegen` + `tsc --noEmit`, `npm run lint`, `npm run build` |
+| **E2E (Playwright)** | Runs after both jobs pass. Installs Chromium, checks the format of the Clerk keys, then runs `npm run test:e2e` against a PostgreSQL 18 service container. Uploads `frontend/test-results/` on failure (kept 7 days). |
+
+The workflow needs two repository secrets: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. The E2E tests do not sign in, and the API they start uses placeholder Clerk values. Deployment is not part of the workflow.
+
+---
+
+## Production deployment
+
+### Backend on Render
+
+The API is deployed as a container built from [`backend/Dockerfile`](backend/Dockerfile). The multi-stage build produces two static binaries (`api` and `migrate`) on `alpine:3.22`, which runs as a non-root user. The start command is:
+
+```sh
+./migrate && exec ./api
+```
+
+Migrations run on every start because Render's free tier has no pre-deploy step. `exec` makes the API PID 1, so it receives `SIGTERM` and shuts down gracefully.
+
+Environment variables set in Render:
+
+- `DATABASE_URL`: the PostgreSQL connection string
+- `CLERK_SECRET_KEY`, `ADMIN_CLERK_USER_ID`
+- `API_PROXY_SECRET`: the same value as on Vercel
+- `APP_TIMEZONE`
+- `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, optionally `RESEND_FROM_EMAIL`
+- Optionally `APPOINTMENT_RATE_LIMIT`. `PORT` is provided by Render.
+
+Use `/health` as the health check path. It returns `200 {"status":"ok"}` when the database answers a ping and `503 {"status":"unavailable"}` otherwise.
+
+`TRUSTED_PROXIES` is not useful on Render, because Vercel's outgoing IPs are not fixed. `API_PROXY_SECRET` is what lets the API trust the client IP sent by the proxy. Without it, all bookings through the proxy share one rate limit, and the API logs a warning at startup.
+
+### Frontend on Vercel
+
+Vercel builds the Next.js app from `frontend/` (`next build`). Environment variables:
+
+- `API_URL=https://terminuler-api.onrender.com`
+- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
+- `API_PROXY_SECRET`: the same value as on Render
+
+### Clerk
+
+The public deployment uses a Clerk **development instance** (`pk_test_` / `sk_test_` keys) and its hosted sign-in pages. That is a deliberate choice for a portfolio demo with a single admin. Development instances have usage limits and show Clerk's development branding. A real production deployment would use a Clerk production instance on its own domain. All three Clerk values (publishable key, secret key, admin user ID) must come from the same instance, because a token from another instance is rejected with `401`.
+
+### Resend
+
+Emails go through the Resend API with `RESEND_API_KEY`. See [Email](#email) for the sender-address limitation: without a verified domain, only the Resend account owner receives emails. Bookings and cancellations still succeed when an email cannot be delivered.
+
+---
+
+## Security
+
+These measures are implemented. They are a reasonable baseline for a small public demo, not a complete security program.
+
+- **Authentication and authorization.** Clerk sessions are verified by the Go API on every admin request, and only the configured admin user ID is allowed (`401` / `403`). The admin page also requires a session on the server.
+- **Server-side secrets.** The Clerk secret key, API URL and proxy secret are only available to server code. Env files are git-ignored and excluded from the Docker build context.
+- **API proxy secret.** `X-Real-IP` is only trusted when the request comes from `TRUSTED_PROXIES` or carries `X-Proxy-Secret`, which is compared in constant time. The client IP cannot be spoofed to bypass the rate limit.
+- **Rate limiting.** A sliding window per client on `POST /appointments` (default 5/min) returns `429` with `Retry-After`. IPv6 clients are grouped by `/64`.
+- **JSON Content-Type enforcement.** Bookings must be `application/json` (`415` otherwise), both in the proxy and in the API, so another site cannot submit bookings through a visitor's browser without a CORS preflight.
+- **Strict input handling.** 1 MiB body limit, unknown JSON fields rejected, server-side validation of every field (phone format, plain email address, control characters, lengths) and of every business rule.
+- **Parameterized SQL** for all queries.
+- **Database-level integrity.** A partial unique index prevents double booking. Cancellation is a single conditional update.
+- **Security headers.** Next.js sends CSP `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` and `Permissions-Policy`, and hides `x-powered-by`. The API sends a restrictive CSP, `nosniff`, `no-referrer` and `Cache-Control: no-store`.
+- **Controlled errors.** Unexpected errors return a generic `internal server error`, and details only go to the server log. The access log records method, path, status and duration, but no query strings or headers.
+- **Runtime hardening.** Explicit HTTP timeouts, a capped database connection pool, graceful shutdown, and a non-root container.
+
+---
+
+## API
 
 Base URLs: `https://terminuler-api.onrender.com` (production) · `http://localhost:8080` (local).
 
-All error responses share one shape:
+Errors use one shape: `{"error": "message"}`. A wrong method gets `405` with an `Allow` header.
 
-```json
-{ "error": "human-readable message" }
-```
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | – | Liveness and database check: `200 {"status":"ok"}` or `503` |
+| `GET` | `/appointments/availability?date=YYYY-MM-DD` | – | Free slots for a date: `{"date": "...", "available_slots": [{"start_time": "08:00", "end_time": "09:00"}, ...]}`. Empty for weekends, past days and dates beyond 60 days. |
+| `POST` | `/appointments` | – (rate limited) | Creates a booking. Returns `201` with the appointment. Errors: `400` validation, `409` slot taken, `413` body too large, `415` not JSON, `429` rate limited. |
+| `GET` | `/admin/appointments` | Clerk token, admin | Appointments from today onwards (confirmed and cancelled), ordered by date and time |
+| `DELETE` | `/admin/appointments/{id}` | Clerk token, admin | Soft-cancels a confirmed appointment and emails the customer. Returns `204`, `400` for an invalid id, or `404` if the appointment is missing or already cancelled. |
 
-Routes are registered with method-aware patterns. A wrong method gets `405 Method Not Allowed` with an `Allow` header, and `GET` routes also answer `HEAD`.
-
-### `GET /health`
-
-Liveness check. It does not query the database.
-
-```json
-200 OK
-{ "status": "ok" }
-```
-
-### `GET /appointments/availability`
-
-Returns the free slots for a date.
-
-| Query parameter | Required | Format |
-| --- | --- | --- |
-| `date` | Yes | `YYYY-MM-DD` |
-
-```bash
-curl "http://localhost:8080/appointments/availability?date=2026-10-05"
-```
-
-```json
-200 OK
-{
-  "date": "2026-10-05",
-  "available_slots": [
-    { "start_time": "08:00", "end_time": "09:00" },
-    { "start_time": "09:00", "end_time": "10:00" },
-    { "start_time": "11:00", "end_time": "12:00" }
-  ]
-}
-```
-
-`available_slots` is always an array. It is empty (`[]`) for weekends, dates beyond the 60-day horizon, fully booked days, and days whose last slot has already started (including past dates).
-
-| Status | Body `error` | When |
-| --- | --- | --- |
-| `400` | `date query parameter is required` | `date` missing |
-| `400` | `invalid date format, expected YYYY-MM-DD` | `date` not parseable |
-| `500` | `internal server error` | Database failure (details only in the server log) |
-
-### `POST /appointments`
-
-Books a slot. Rate limited per client (see [Rate limiting](#rate-limiting)).
+Example booking request:
 
 ```bash
 curl -X POST http://localhost:8080/appointments \
@@ -551,237 +582,50 @@ curl -X POST http://localhost:8080/appointments \
   }'
 ```
 
-All six fields are strings and required. Unknown fields are rejected.
+Appointment responses include `id`, `appointment_date` (plain `YYYY-MM-DD`), `start_time`, `end_time`, the customer fields, `status`, `created_at` and `cancelled_at` (`null` unless cancelled).
 
-```json
-201 Created
-{
-  "id": 1,
-  "appointment_date": "2026-10-05",
-  "start_time": "13:00",
-  "end_time": "14:00",
-  "customer_name": "Jane Doe",
-  "customer_phone": "+49 151 23456789",
-  "customer_email": "jane@example.com",
-  "created_at": "2026-09-29T14:57:01.123456Z"
-}
-```
-
-`appointment_date` is returned as a plain `YYYY-MM-DD` date, so browsers do not shift it to the previous day when converting from UTC.
-
-| Status | Body `error` | When |
-| --- | --- | --- |
-| `400` | `invalid request body` | Malformed JSON, unknown fields, wrong types, or more than one JSON value |
-| `400` | Validation message, e.g. `customer email is required`, `invalid customer email`, `appointments are not available on weekends`, `appointments must start and end on the hour`, `appointment start time must be between 08:00 and 15:00`, `appointment end time must be between 09:00 and 16:00`, `appointment must last exactly one hour`, `appointment must be scheduled in the future`, `appointment date must be within the next 60 days` | A business rule is violated |
-| `409` | `appointment slot is already booked` | The slot was taken (unique constraint) |
-| `413` | `request body too large` | Body over 1 MiB |
-| `429` | `rate limit exceeded` | Too many creations from this client. Includes a `Retry-After` header in seconds. |
-| `500` | `internal server error` | Unexpected failure (details only in the server log) |
-
-### Next.js proxy routes
-
-The browser uses these same-origin routes, which mirror the API:
+### Next.js route handlers (used by the browser)
 
 | Route | Forwards to |
 | --- | --- |
-| `GET /api/appointments/availability?date=…` | `GET {API_URL}/appointments/availability?date=…` |
-| `POST /api/appointments` | `POST {API_URL}/appointments`, adding `X-Real-IP` |
+| `GET /api/appointments/availability?date=…` | `GET /appointments/availability` |
+| `POST /api/appointments` | `POST /appointments`, adding `X-Real-IP` and `X-Proxy-Secret` |
+| `GET /api/admin/appointments` | `GET /admin/appointments` with the Clerk session token |
+| `DELETE /api/admin/appointments/{id}` | `DELETE /admin/appointments/{id}` with the Clerk session token |
 
-They return the API's status and JSON body unchanged. The `POST` route also forwards `Retry-After`, and the availability route answers `400` itself when `date` is missing. Any failure inside the route handler, such as an unreachable API or a response that is not JSON, returns `502 {"error": "failed to connect to appointment API"}`.
-
----
-
-## Email
-
-Confirmation emails are sent through the `email.Sender` interface, which has two implementations. `EMAIL_PROVIDER` selects one at startup.
-
-| `EMAIL_PROVIDER` | Implementation | Behavior |
-| --- | --- | --- |
-| `resend` (default) | `ResendSender` | Sends an HTML email ("Appointment confirmation") with the customer's name, date and time through the Resend API. Requires `RESEND_API_KEY`. The sender is `RESEND_FROM_EMAIL`. |
-| `log` | `LogSender` | Writes recipient, name, date and time to the API log and never fails. Used by the E2E tests and handy for local development. |
-
-Design details:
-
-- **Best effort, after persistence.** The email is sent only after the appointment has been stored. A send failure is logged and the booking still returns `201`, so a flaky email provider cannot make a stored booking look failed.
-- **Bounded.** Each Resend request has a 10-second timeout. The server's write timeout (20 s) is deliberately longer, so a slow send cannot cut off the booking response.
-- **Escaped.** The customer name is user input and is HTML-escaped before being inserted into the email body.
-- **Sender domain.** The default `onboarding@resend.dev` sender only delivers to the Resend account owner. Delivering to arbitrary customers requires an address on a domain verified in Resend.
-- **E2E tests never send real emails**, because they always run with `EMAIL_PROVIDER=log`.
+The route handlers return the API's status and JSON body, including `Retry-After`, and mark every response `no-store`. If the API cannot be reached they answer `502`. If it doesn't answer within 60 seconds they answer `504`. If `API_URL` is missing in production they answer `503`.
 
 ---
 
-## Security and abuse protection
+## Technical decisions
 
-The measures below are implemented. They make the API reasonably robust for a small public demo, but they are not a full security program (see [Known limitations](#known-limitations)).
-
-### Input handling
-
-- **Body size limit.** `POST /appointments` bodies are capped at 1 MiB with `http.MaxBytesReader`. Larger bodies get `413`.
-- **Strict JSON.** `DisallowUnknownFields`, and a check that the body holds exactly one JSON value. Trailing whitespace is allowed.
-- **Server-side validation** of every field and business rule, independent of the frontend.
-- **Parameterized SQL** for all application queries. The E2E helper's `CREATE DATABASE`, which cannot take parameters, quotes the name with `pgx.Identifier`.
-- **Integrity in the database.** Double bookings are prevented by a unique constraint, not by application checks.
-
-### Rate limiting
-
-`POST /appointments` is wrapped in a rate-limiting middleware ([`internal/ratelimit`](backend/internal/ratelimit)). Reads and `/health` are not limited.
-
-- **Default:** 5 requests per client per minute (`APPOINTMENT_RATE_LIMIT`).
-- **Sliding window.** The limiter keeps the timestamps of accepted requests, so a client cannot fit twice the limit around a fixed-window boundary. Rejected requests are not recorded, so retrying early does not extend the wait. Every request that passes the limiter counts, including ones later rejected with `400` or `409`.
-- **Response.** `429` with `{"error":"rate limit exceeded"}` and a `Retry-After` header. The value is the number of seconds until the oldest request leaves the window, rounded up and at least 1.
-- **Memory.** Idle clients are swept at most once per window, without a background goroutine.
-
-**Client identification:**
-
-1. The client is normally the connection's remote address.
-2. `X-Real-IP` is trusted **only** if the connection comes from a network listed in `TRUSTED_PROXIES`. That network is the Next.js server, which sets the header from the last `X-Forwarded-For` entry. Anyone else sending `X-Real-IP` is ignored, so the header cannot be spoofed to escape the limit.
-3. If a trusted proxy sends no valid `X-Real-IP`, the proxy's own address is used. The requests share one limit rather than bypassing it.
-4. **IPv6** clients are grouped by their **/64** prefix, because a single client usually controls a whole /64 and could otherwise rotate addresses. IPv4-mapped IPv6 addresses are normalized to IPv4.
-5. Requests whose address cannot be parsed share a single `unknown` bucket.
-
-If `TRUSTED_PROXIES` does not match the address the proxy connects from, every customer arriving through the proxy shares one limit. This fails safe but is coarse, so in production the value has to match the platform's actual network path.
-
-### HTTP server
-
-| Setting | Value | Purpose |
-| --- | --- | --- |
-| `ReadHeaderTimeout` | 5 s | Slow-header (Slowloris-style) protection |
-| `ReadTimeout` | 10 s | Bounds reading the whole request |
-| `WriteTimeout` | 20 s | Longer than the 10 s email timeout |
-| `IdleTimeout` | 60 s | Limits idle keep-alive connections |
-| Graceful shutdown | 15 s | On `SIGINT`/`SIGTERM`, in-flight requests get up to 15 s to finish. A second signal stops the process immediately. |
-
-### Secrets and error exposure
-
-- Secrets come only from environment variables. `.env` files are git-ignored and excluded from the Docker build context.
-- Unexpected errors return a generic `internal server error`. Database and driver details are only logged on the server.
-- The frontend shows API messages only for `400` validation errors. Everything else gets a generic message.
-- The Docker image runs as an unprivileged user (UID 10001). On top of `alpine:3.22` it adds only CA certificates and two static binaries.
-- The CI workflow runs with read-only repository permissions.
-
----
-
-## Accessibility and UX
-
-Everything below is implemented in [`frontend/src`](frontend/src):
-
-- **Native, keyboard-operable controls.** Date input, buttons and form fields are real HTML elements, and every input has an associated `<label>`. The fields use `type="email"`, `type="tel"` and `autocomplete` (`name`, `email`, `tel`), and their `maxLength` values mirror the API limits.
-- **Time slots** are buttons in a `role="group"` labelled "Available times". Each has an `aria-label` such as "08:00 to 09:00", and `aria-pressed` marks the selection.
-- **Focus management.** After booking, focus moves to the "Appointment confirmed!" heading, so screen readers announce the result. Custom `focus-visible` outlines are shown on interactive elements.
-- **Status and errors.** The loading skeleton is a `role="status"` region with screen-reader text. Error messages use `role="alert"`, and availability errors offer a **Try again** button. The date hint is linked through `aria-describedby`.
-- **Submitting state.** During submission the fieldset is disabled and the button reads "Confirming appointment...". This also prevents double submits.
-- **Responsive layout.** The time grid has two columns on phones and four from the `sm` breakpoint up. On small screens the form, and any conflict message, is scrolled into view when it appears.
-- **Reduced motion.** Programmatic scrolling is smooth unless the user prefers reduced motion, in which case it jumps.
-- **Robust state.** Availability responses that arrive out of order are discarded, so only the latest selected date is shown. Customer details survive a `409` conflict.
-- **Dates without timezone surprises.** Dates are displayed from their `YYYY-MM-DD` parts rather than parsed as UTC. The picker's minimum date uses the browser's local date.
-- **Metadata.** Page title "Terminuler — Book an Appointment", a description, an SVG favicon and `lang="en"`. The design is light-only (`color-scheme: light`), so native controls don't switch to dark styling.
-
----
-
-## CI
-
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every **push to `main`** and every **pull request targeting `main`**. A new push to the same ref **cancels the run in progress** (`concurrency` with `cancel-in-progress`).
-
-| Job | Steps |
-| --- | --- |
-| **Backend (Go)** | Go version from `go.mod`, `gofmt -l` check, `go vet` (with and without the `integration` tag), `go test -race ./...`, and `go test -race -tags=integration ./...` against a **PostgreSQL 18 service container** |
-| **Frontend (Next.js)** | Node 22, `npm ci`, `next typegen` + `tsc --noEmit`, `npm run lint`, `npm run build` |
-| **E2E (Playwright)** | Runs after both jobs pass. Sets up Go and Node, installs Chromium with system dependencies, and runs `npm run test:e2e` against a PostgreSQL 18 service container (`terminuler_test`). **On failure**, it uploads `frontend/test-results/` (traces and screenshots) as an artifact kept for 7 days. |
-
-Service-container credentials are disposable and exist only inside the job. Deployment is not part of this workflow.
-
----
-
-## Deployment
-
-| Component | Platform | URL |
-| --- | --- | --- |
-| Frontend | Vercel | [terminuler.vercel.app](https://terminuler.vercel.app/) |
-| Backend API | Render | [terminuler-api.onrender.com](https://terminuler-api.onrender.com/health) |
-| Database | Render PostgreSQL | private |
-| Email | Resend | – |
-
-```mermaid
-flowchart LR
-    U["Customer browser"] --> V["Vercel<br/>Next.js + route handlers"]
-    V -- "API_URL" --> R["Render<br/>Go API container"]
-    R --> P[("Render PostgreSQL")]
-    R --> E["Resend"]
-```
-
-### Backend container
-
-[`backend/Dockerfile`](backend/Dockerfile) builds two static binaries (`api` and `migrate`, `CGO_ENABLED=0`) and copies them into `alpine:3.22` with CA certificates, running as a non-root user. The start command is:
-
-```sh
-./migrate && exec ./api
-```
-
-Migrations run on every start because hosts without a pre-deploy step, such as Render's free tier, have nowhere else to run them. They are idempotent and lock-guarded. `exec` makes the API PID 1, so it receives `SIGTERM` directly and shuts down gracefully. The host sets `PORT`, and the image defaults to `8080`.
-
-### Production configuration (conceptual)
-
-Set these in the providers' dashboards and never in the repository:
-
-- **Render (API):** `DATABASE_URL` (Render PostgreSQL connection string), `APP_TIMEZONE`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CLERK_SECRET_KEY`, `ADMIN_CLERK_USER_ID`, and optionally `APPOINTMENT_RATE_LIMIT` and `TRUSTED_PROXIES`. `PORT` is provided by Render.
-- **Vercel (frontend):** `API_URL=https://terminuler-api.onrender.com`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
-
-The API refuses to start without `CLERK_SECRET_KEY` or `ADMIN_CLERK_USER_ID`, and both Clerk secret keys must belong to the same Clerk instance as the publishable key: a token from another instance is rejected with `401`.
-
-### Operational notes
-
-- **Cold starts.** Render's free web services spin down after a period of inactivity. When the API is running on that tier, the first request after idle time can take noticeably longer while the container starts and runs migrations. The frontend shows its loading state in the meantime.
-- **Single instance.** Rate-limit state lives in process memory. It resets on restart or redeploy and is not shared between instances.
-- **Health check.** `/health` reports that the process is serving HTTP. It does not verify database connectivity.
-
----
-
-## Engineering decisions
-
-**Standard library `net/http` instead of a web framework.** Go 1.22+ routing patterns (`"POST /appointments"`) provide method matching, `405` responses and `HEAD` support. With three endpoints, a framework would add dependencies without adding capability. Middleware is plain `func(http.Handler) http.Handler`.
-
-**The database owns booking integrity.** A read-then-write availability check in application code is inherently racy. The `UNIQUE (appointment_date, start_time)` constraint makes PostgreSQL the single arbiter, and the unique-violation code is translated into a domain error (`409`). A concurrent integration test and a two-browser E2E test verify this.
-
-**Business rules in a service with an injected clock.** Validation lives in one place and receives `now` as a function. Rules like "no past slots", "60-day horizon" and "today in `APP_TIMEZONE`" are therefore deterministic in tests, including timezone edge cases.
-
-**Explicit timezone handling.** The business timezone is configurable, and the tz database is embedded (`time/tzdata`) so it works on minimal images and Windows. The API returns dates as plain `YYYY-MM-DD`, and the frontend never parses them as UTC, which avoids the classic "off by one day" bug.
-
-**Next.js route handlers as a proxy.** The browser only makes same-origin requests, so the Go API needs no CORS configuration and its URL is not shipped to clients. The proxy also passes the client IP in a controlled header.
-
-**In-memory sliding-window rate limiter.** The API runs as a single instance, so in-process state is enough and avoids operating Redis. The sliding window avoids fixed-window bursts. Trusting `X-Real-IP` only from configured CIDRs keeps the header from being spoofed, and /64 grouping prevents trivial IPv6 rotation. The package documents its single-instance assumption.
-
-**Best-effort, synchronous confirmation email.** Sending inside the request keeps the architecture simple: no queue or worker. The booking is committed first, and email failures are logged instead of reported, so the customer never sees a false failure. The trade-off is a slower response when the provider is slow, bounded by a 10 s timeout, and no automatic retry.
-
-**Fail fast on configuration.** Missing `DATABASE_URL`, an invalid timezone, a bad rate limit, an unknown email provider, or `EMAIL_PROVIDER=resend` without a key all stop the API at startup. Nothing is silently disabled in production.
-
-**Timeouts and graceful shutdown.** Every server timeout is set explicitly. The write timeout is derived from the email timeout, and shutdown drains in-flight requests. This matters on platforms that send `SIGTERM` on each deploy.
-
-**Separate, self-guarding E2E database.** E2E runs need a clean, predictable state, so `cmd/e2edb` creates and truncates a dedicated database. It refuses anything not named `*_test`, which protects development data from a misconfigured URL.
-
-**Production Next.js build for E2E.** Running `next build && next start` on separate ports lets the E2E suite run next to the dev server, and it tests the build that actually gets deployed.
-
-**Why no Redis, queues or ORM.** The current scope is one table, three endpoints and one instance. The design leaves clear seams for these if needed: the `Sender` interface, the repository interface consumed by the service, and the rate-limit middleware. They are not introduced before they solve a real problem.
+- **Go with the standard library.** Go 1.22+ routing patterns give method matching, `405` and `HEAD` support, which is enough for five endpoints without a framework. Middlewares are plain `func(http.Handler) http.Handler`.
+- **Next.js.** One project serves the React UI and the server-side route handlers that keep secrets and the API URL away from the browser.
+- **PostgreSQL owns booking integrity.** A partial unique index is safer than an application-level availability check, which can race. Concurrent integration tests and a two-browser E2E test verify it.
+- **API proxy.** Same-origin requests mean no CORS. The proxy also attaches the Clerk token for admin calls and the client IP plus proxy secret for rate limiting.
+- **Soft cancellation.** Keeping cancelled rows preserves history for the admin and makes cancellation idempotent, while the partial index still frees the slot.
+- **Clerk.** Sign-in, sessions and token verification come from a dedicated service instead of custom password handling. With a single admin, authorization is a user ID comparison in the API.
+- **Playwright.** Tests run against the real stack (browser → Next.js → Go → PostgreSQL) with nothing mocked, using a production build and a separate, self-guarding test database.
+- **Business rules in a service with an injected clock.** Rules such as "no past slots" and "today in `APP_TIMEZONE`" are tested deterministically, including timezone edge cases. Dates travel as plain `YYYY-MM-DD` to avoid off-by-one-day bugs in browsers.
+- **No Redis, queue or ORM.** The API runs as a single instance with one table. An in-memory rate limiter and synchronous, best-effort emails are enough. The `Sender` interface, the repository interface and the rate-limit middleware are clear points to extend if that changes.
 
 ---
 
 ## Known limitations
 
-These are deliberate scope boundaries of the current version, not bugs:
-
-- **No authentication, admin UI or appointment management.** Appointments cannot be viewed, cancelled or rescheduled from the application. That currently requires direct database access.
-- **Fixed schedule.** Business hours (08:00–16:00), the weekday rule and the 60-day horizon are constants in code. There is no support for holidays, breaks, multiple staff or resources.
-- **Minimal customer validation.** Phone numbers are only checked for presence and length. Nothing limits how many slots one person can book beyond the per-IP rate limit.
-- **Rate limiting is per process** and in memory, so it is not suitable for multiple API instances without a shared store.
-- **Email delivery is not tracked or retried.** There is no outbox or background job. If Resend is unavailable, the booking succeeds and the email is lost (and logged). Delivery to arbitrary recipients requires a Resend-verified sender domain.
-- **Observability is basic:** standard-library logging only, with no structured logs, metrics or tracing, and a liveness-only health check.
-- **Backups** are not configured in this repository and depend on the database provider's plan.
-- **UI:** English only, light theme only.
+- **One admin**, configured by Clerk user ID. There are no roles or multiple staff members.
+- **Fixed schedule.** Hours, weekdays and the 60-day horizon are constants in code. Holidays and breaks are not supported.
+- The admin dashboard lists appointments **from today onwards**. Past appointments are not shown, and appointments cannot be rescheduled.
+- **Rate limiting is in memory**, per process. It resets on restart and is not shared between instances.
+- **Emails are not retried** or tracked. Without a verified Resend domain, only the account owner receives them.
+- **The public demo uses a Clerk development instance**, and the API runs on Render's free tier with cold starts.
+- **UI** is English only, with a light theme only.
 
 ---
 
-## Future development
+## Project status
 
-A natural next step is an **administrative dashboard** for viewing and managing appointments (listing, cancelling, rescheduling), with authentication in front of it. It would build on the existing API and schema.
+**Portfolio project, V2 completed.** The application is functional, tested and deployed. V1 delivered the public booking flow. V2 added Clerk authentication, the admin dashboard, cancellation emails and soft cancellation, plus production hardening (proxy secret, content-type enforcement, security headers, database health check, access logs). It is not a commercial product.
 
 ---
 
