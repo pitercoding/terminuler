@@ -48,11 +48,11 @@ I built it as a portfolio project. It has a Next.js frontend, a Go REST API and 
 | --- | --- | --- |
 | Frontend (Next.js) | Vercel | [terminuler.vercel.app](https://terminuler.vercel.app/) |
 | Backend API (Go) | Render | [terminuler-api.onrender.com](https://terminuler-api.onrender.com/health) |
-| Database | PostgreSQL, used only by the API | private |
+| Database | PostgreSQL on Neon (free tier), used only by the API | private |
 | Admin authentication | Clerk (development instance) | – |
 | Email delivery | Resend | – |
 
-The public deployment is a demo. The admin dashboard only lets in one configured Clerk user, so visitors can try the booking flow but not the admin area. The API runs on Render's free tier, so after a period without traffic the first request can take up to about a minute while the service wakes up.
+The public deployment is a demo. The admin dashboard only lets in one configured Clerk user, so visitors can try the booking flow but not the admin area. The API runs on Render's free tier, so after a period without traffic the first request can take up to about a minute while the service wakes up. The Neon free tier also suspends the database when idle, which can add a short delay to that first request.
 
 ---
 
@@ -147,7 +147,7 @@ Next.js on Vercel
    │  adds Clerk session token (admin) or X-Real-IP + X-Proxy-Secret (booking)
    ▼
 Go API on Render
-   ├── PostgreSQL   appointments (business data)
+   ├── PostgreSQL (Neon)   appointments (business data)
    ├── Clerk        verifies admin session tokens
    └── Resend       confirmation and cancellation emails
 ```
@@ -157,7 +157,7 @@ Go API on Render
 - **For admin requests**, the route handler reads the Clerk session and forwards its token as `Authorization: Bearer …`. The Go API verifies the token and checks the user ID itself.
 - **For bookings**, the route handler forwards the client IP in `X-Real-IP` together with `X-Proxy-Secret`, so the API's rate limiter can tell customers apart.
 - **The Go API owns the business rules**: slot validation, availability, double-booking protection, cancellation and email.
-- **PostgreSQL** stores the appointments. It is only reachable by the API.
+- **PostgreSQL** stores the appointments. In production it is a managed Neon database, only reachable by the API.
 
 The proxy is not the security boundary: the Go API is publicly reachable and does all validation, authorization and rate limiting itself.
 
@@ -506,7 +506,7 @@ Migrations run on every start because Render's free tier has no pre-deploy step.
 
 Environment variables set in Render:
 
-- `DATABASE_URL`: the PostgreSQL connection string
+- `DATABASE_URL`: the connection string of the Neon database. Use the **direct** connection (not the `-pooler` host), because the migrations run on every start, and keep `sslmode=require`.
 - `CLERK_SECRET_KEY`, `ADMIN_CLERK_USER_ID`
 - `API_PROXY_SECRET`: the same value as on Vercel
 - `APP_TIMEZONE`
@@ -516,6 +516,16 @@ Environment variables set in Render:
 Use `/health` as the health check path. It returns `200 {"status":"ok"}` when the database answers a ping and `503 {"status":"unavailable"}` otherwise.
 
 `TRUSTED_PROXIES` is not useful on Render, because Vercel's outgoing IPs are not fixed. `API_PROXY_SECRET` is what lets the API trust the client IP sent by the proxy. Without it, all bookings through the proxy share one rate limit, and the API logs a warning at startup.
+
+### Database on Neon
+
+The production database is a PostgreSQL project on [Neon](https://neon.tech)'s free tier. It replaced a Render free PostgreSQL, which Render deletes after a while, leaving the API unable to resolve the database host. Setup:
+
+1. Create a Neon project and copy the direct connection string.
+2. Set it as `DATABASE_URL` in Render and redeploy. The migrations create the schema on start.
+3. Check `/health`: it returns `200` only when the database answers a ping.
+
+Neon's free tier suspends the database after a few minutes without queries and resumes it on the next connection, so the first request after a pause is a little slower.
 
 ### Frontend on Vercel
 
