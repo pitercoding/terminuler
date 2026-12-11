@@ -199,6 +199,9 @@ jobs:
           # Required by the Clerk middleware (src/proxy.ts), which runs on every
           # page and API route of the Next.js server started by Playwright.
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          # The test admin of the Clerk development instance.
+          E2E_CLERK_ADMIN_EMAIL: ${{ secrets.E2E_CLERK_ADMIN_EMAIL }}
+          E2E_CLERK_ADMIN_USER_ID: ${{ secrets.E2E_CLERK_ADMIN_USER_ID }}
 
       - name: Upload traces and screenshots
         if: failure()
