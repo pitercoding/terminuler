@@ -1,0 +1,16 @@
+# Secrets never go into the image; the host provides environment variables.
+# Next.js would otherwise bake .env.local into the build.
+.env*
+
+# Rebuilt inside the image.
+node_modules
+.next
+
+# Not needed to build the app.
+tests
+test-results
+playwright-report
+Dockerfile
+.dockerignore
+next-env.d.ts
+*.tsbuildinfo

@@ -1,3 +1,12 @@
+# Runs the whole stack: docker compose up --build
+# To develop with the API and Next.js on your machine, start only the
+# database: docker compose up -d postgres
+#
+# Variables come from the .env file in this directory (see .env.example).
+# DATABASE_URL is deliberately not read from it: inside the network the
+# database host is "postgres", not localhost.
+name: terminuler
+
 services:
   postgres:
     image: postgres:18
@@ -16,6 +25,62 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  backend:
+    image: terminuler-backend
+    container_name: terminuler-backend
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # The image applies the migrations before starting the API.
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set CLERK_SECRET_KEY in .env}
+      ADMIN_CLERK_USER_ID: ${ADMIN_CLERK_USER_ID:?set ADMIN_CLERK_USER_ID in .env}
+      # Logs the emails by default, so the stack never sends real ones unless asked.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
+      APPOINTMENT_RATE_LIMIT: ${APPOINTMENT_RATE_LIMIT:-5}
+      API_PROXY_SECRET: ${API_PROXY_SECRET:-}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    image: terminuler-frontend
+    container_name: terminuler-frontend
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in .env}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_URL: http://backend:8080
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set CLERK_SECRET_KEY in .env}
+      API_PROXY_SECRET: ${API_PROXY_SECRET:-}
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      # The icon is served without the Clerk middleware, which would redirect
+      # a request without cookies to the Clerk sign-in handshake.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/icon.svg"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   terminuler-postgres-data:
