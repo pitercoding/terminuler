@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
  * bounded, so a hung API does not hold the request until the platform kills
  * the function.
  */
-export const API_TIMEOUT_MS = 60_000;
+const API_TIMEOUT_MS = 60_000;
 
 const DEVELOPMENT_API_URL = "http://localhost:8080";
 
@@ -15,7 +15,7 @@ const DEVELOPMENT_API_URL = "http://localhost:8080";
  * production it defaults to the local API; in production a missing API_URL
  * returns null instead of silently pointing every request to localhost.
  */
-export function apiURL(): string | null {
+function apiURL(): string | null {
     if (process.env.API_URL) {
         return process.env.API_URL;
     }
