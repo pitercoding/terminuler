@@ -14,6 +14,7 @@ import {
   TimeSlotGrid,
   TimeSlotGridSkeleton,
 } from "@/components/TimeSlotGrid";
+import { getTodayDate, noSlotsHint } from "@/lib/date";
 import { scrollIntoView } from "@/lib/scroll";
 import {
   AppointmentApiError,
@@ -234,6 +235,9 @@ export default function Home() {
           <p className="mt-3 text-slate-600">
             Choose a date and a convenient time for your visit.
           </p>
+          <p className="mx-auto mt-4 max-w-md rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            This is a portfolio demo. Please use made-up contact details.
+          </p>
         </header>
       )}
 
@@ -273,6 +277,7 @@ export default function Home() {
                 slots={availability.available_slots}
                 selectedSlot={selectedSlot}
                 disabled={isBooking}
+                emptyHint={noSlotsHint(availability.date, getTodayDate())}
                 onSelect={handleSlotSelect}
               />
             )}

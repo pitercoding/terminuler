@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import type { AvailableSlot } from "@/services/appointmentService";
 
 interface TimeSlotGridProps {
   slots: AvailableSlot[];
   selectedSlot: AvailableSlot | null;
   disabled: boolean;
+  /** Shown when there are no slots: why, or what to do next. */
+  emptyHint: string;
   onSelect: (slot: AvailableSlot) => void;
 }
 
@@ -32,6 +35,7 @@ export function TimeSlotGrid({
   slots,
   selectedSlot,
   disabled,
+  emptyHint,
   onSelect,
 }: TimeSlotGridProps) {
   return (
@@ -43,9 +47,7 @@ export function TimeSlotGrid({
           <p className="font-medium text-slate-700">
             No appointments are available for this date.
           </p>
-          <p className="mt-1 text-sm text-slate-500">
-            Please choose another date.
-          </p>
+          <p className="mt-1 text-sm text-slate-500">{emptyHint}</p>
         </div>
       ) : (
         <div role="group" aria-labelledby={headingId} className={gridClassName}>
@@ -74,8 +76,20 @@ export function TimeSlotGrid({
   );
 }
 
+// Longer than a normal request: past this, the API is most likely waking up
+// from the sleep of its free hosting plan.
+const slowLoadingDelayMs = 5_000;
+
 /** Placeholder shown while the available times are being loaded. */
 export function TimeSlotGridSkeleton() {
+  const [isSlow, setIsSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), slowLoadingDelayMs);
+
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div className="mt-8" role="status">
       <Heading />
@@ -90,6 +104,12 @@ export function TimeSlotGridSkeleton() {
           />
         ))}
       </div>
+
+      {isSlow && (
+        <p className="mt-3 text-sm text-slate-500">
+          The demo server is waking up. This can take up to a minute.
+        </p>
+      )}
     </div>
   );
 }
