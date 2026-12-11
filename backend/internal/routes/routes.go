@@ -3,6 +3,7 @@ package routes
 import (
 	"net/http"
 
+	"github.com/pitercoding/terminuler/internal/apidocs"
 	"github.com/pitercoding/terminuler/internal/handlers"
 )
 
@@ -15,6 +16,10 @@ import (
 //
 // requireAdmin wraps every /admin route, reads and deletes alike, so only
 // the admin can reach them.
+//
+// The API routes below must also be described in
+// internal/apidocs/openapi.yaml: a test fails when the description lists a
+// route that does not exist.
 func RegisterRoutes(
 	mux *http.ServeMux,
 	healthHandler http.Handler,
@@ -22,6 +27,8 @@ func RegisterRoutes(
 	createAppointmentLimit func(http.Handler) http.Handler,
 	requireAdmin func(http.Handler) http.Handler,
 ) {
+	apidocs.Register(mux)
+
 	mux.Handle("GET /health", healthHandler)
 
 	mux.HandleFunc(
