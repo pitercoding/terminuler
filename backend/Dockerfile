@@ -22,7 +22,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./c
 # Runtime
 # ==============================
 
-FROM alpine:3.22
+FROM alpine:3.25
 
 # CA certificates for TLS to Resend and to managed PostgreSQL. The timezone
 # database is embedded in the binaries (time/tzdata), so tzdata is not needed.
