@@ -65,6 +65,9 @@ export function AppointmentSuccess({
       <p className="mt-1 break-all font-medium text-slate-900">
         {appointment.customer_email}
       </p>
+      <p className="mt-2 text-sm text-slate-500">
+        This is a demo, so the email may not arrive.
+      </p>
 
       <button
         type="button"

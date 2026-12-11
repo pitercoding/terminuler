@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { inputClassName, labelClassName } from "@/components/styles";
-import { getTodayDate } from "@/lib/date";
+import { addDays, getTodayDate, MAX_BOOKING_DAYS } from "@/lib/date";
 
 interface DateSelectorProps {
   date: string;
@@ -39,6 +39,7 @@ export function DateSelector({
         type="date"
         value={date}
         min={today || undefined}
+        max={today ? addDays(today, MAX_BOOKING_DAYS) : undefined}
         disabled={disabled}
         aria-describedby={date ? undefined : "appointment-date-hint"}
         onChange={(event) => onDateChange(event.target.value)}
@@ -47,7 +48,8 @@ export function DateSelector({
 
       {!date && (
         <p id="appointment-date-hint" className="mt-2 text-sm text-slate-500">
-          Choose a date to see the available times.
+          Choose a weekday in the next {MAX_BOOKING_DAYS} days to see the
+          available times.
         </p>
       )}
     </div>

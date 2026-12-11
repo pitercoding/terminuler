@@ -20,11 +20,47 @@ export function formatDisplayDate(date: string): string {
  * toISOString() is not used because it returns the date in UTC.
  */
 export function getTodayDate(): string {
-  const today = new Date();
+  return toCalendarDate(new Date());
+}
 
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
+/** How far ahead the API accepts bookings; mirrors its maxBookingDays. */
+export const MAX_BOOKING_DAYS = 60;
+
+/** Returns the calendar date that is days after date (YYYY-MM-DD). */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+
+  return toCalendarDate(new Date(year, month - 1, day + days));
+}
+
+/**
+ * Tells the customer why a date without available times has none, so they
+ * know which date to try next. Both arguments are YYYY-MM-DD, which sorts
+ * chronologically as text.
+ */
+export function noSlotsHint(date: string, today: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = new Date(year, month - 1, day).getDay();
+
+  if (date < today) {
+    return "That date has passed. Please choose a future date.";
+  }
+
+  if (date > addDays(today, MAX_BOOKING_DAYS)) {
+    return `Bookings open up to ${MAX_BOOKING_DAYS} days ahead. Please choose an earlier date.`;
+  }
+
+  if (weekday === 0 || weekday === 6) {
+    return "We are closed on weekends. Please choose a weekday.";
+  }
+
+  return "Please choose another date.";
+}
+
+function toCalendarDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
 }
