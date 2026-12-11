@@ -46,6 +46,18 @@ updates:
       prefix: chore
       include: scope
 
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    # The Node version is raised together with CI and Vercel, by hand.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker-compose
     directory: /
     schedule:

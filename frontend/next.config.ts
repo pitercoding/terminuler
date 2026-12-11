@@ -31,6 +31,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
 
+  // The Docker image sets NEXT_OUTPUT=standalone to get a self-contained
+  // server. Vercel and `next start` keep the default output.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+
   async headers() {
     return [
       {
