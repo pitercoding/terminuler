@@ -43,11 +43,11 @@ export function DateSelector({
         disabled={disabled}
         aria-describedby={date ? undefined : "appointment-date-hint"}
         onChange={(event) => onDateChange(event.target.value)}
-        className={`${inputClassName} disabled:cursor-not-allowed disabled:bg-slate-100 sm:max-w-xs`}
+        className={`${inputClassName} disabled:cursor-not-allowed disabled:bg-sand`}
       />
 
       {!date && (
-        <p id="appointment-date-hint" className="mt-2 text-sm text-slate-500">
+        <p id="appointment-date-hint" className="mt-2 text-sm text-ink-soft">
           Choose a weekday in the next {MAX_BOOKING_DAYS} days to see the
           available times.
         </p>

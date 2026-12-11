@@ -14,7 +14,7 @@ export function CancelButton({
       type="button"
       onClick={() => onCancel(appointment)}
       aria-label={`Cancel appointment of ${appointment.customer_name} on ${formatDisplayDate(appointment.appointment_date)} at ${appointment.start_time}`}
-      className="shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+      className="min-h-11 shrink-0 rounded-[10px] border-[1.5px] border-clay-line px-4 text-sm font-bold text-clay transition-colors hover:bg-clay-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
     >
       Cancel
     </button>

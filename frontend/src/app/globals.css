@@ -1,7 +1,28 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-dm-sans);
+  --font-display: var(--font-fraunces);
+
+  /* Palette: sage, forest, cream and clay, plus tints derived from them.
+     Text on a colored fill is always checked for a 4.5:1 contrast. */
+  --color-paper: #f5ecdd;
+  --color-card: #fffcf6;
+  --color-sand: #f1e6d3;
+  --color-line: #e4d4bc;
+  --color-line-strong: #d9c8ae;
+  --color-ink: #2b3a33;
+  --color-ink-soft: #55655d;
+  --color-forest: #40574d;
+  --color-forest-dark: #2f4137;
+  --color-cream: #f8f1e4;
+  --color-sage: #a4a579;
+  --color-sage-soft: #e3e0c4;
+  --color-moss: #dde3cb;
+  --color-clay: #7e4f45;
+  --color-clay-dark: #6a4138;
+  --color-clay-soft: #ebd6ce;
+  --color-clay-line: #c9a298;
 }
 
 :root {
