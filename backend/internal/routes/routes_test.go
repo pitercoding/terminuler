@@ -4,12 +4,16 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	clerk "github.com/clerk/clerk-sdk-go/v2"
+	"gopkg.in/yaml.v3"
 
+	"github.com/pitercoding/terminuler/internal/apidocs"
 	"github.com/pitercoding/terminuler/internal/auth"
 	"github.com/pitercoding/terminuler/internal/handlers"
 	"github.com/pitercoding/terminuler/internal/models"
@@ -477,5 +481,57 @@ func TestRoutes_AdminRejectsUnverifiableTokenWithJSON(t *testing.T) {
 				t.Errorf(`expected body {"error":"unauthorized"}, got %q`, body)
 			}
 		})
+	}
+}
+
+// TestRoutes_ExistForEveryOperationInTheOpenAPISpec keeps the documentation
+// honest: an operation described in openapi.yaml that the router does not
+// serve, for example after a path or method changed, fails here.
+func TestRoutes_ExistForEveryOperationInTheOpenAPISpec(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+
+	if err := yaml.Unmarshal(apidocs.Spec(), &spec); err != nil {
+		t.Fatalf("spec is not valid YAML: %v", err)
+	}
+
+	mux := newTestMux(noLimit)
+	pathParameter := regexp.MustCompile(`\{[^}]+\}`)
+	operations := 0
+
+	for path, item := range spec.Paths {
+		for method := range item {
+			method = strings.ToUpper(method)
+
+			// Other keys of a path item, such as parameters, are not operations.
+			if !slices.Contains(
+				[]string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+				method,
+			) {
+				continue
+			}
+
+			operations++
+
+			request := httptest.NewRequest(
+				method,
+				pathParameter.ReplaceAllString(path, "1"),
+				nil,
+			)
+
+			if _, pattern := mux.Handler(request); pattern != method+" "+path {
+				t.Errorf(
+					"%s %s is in openapi.yaml but the router serves %q",
+					method,
+					path,
+					pattern,
+				)
+			}
+		}
+	}
+
+	if operations == 0 {
+		t.Error("spec describes no operations")
 	}
 }
