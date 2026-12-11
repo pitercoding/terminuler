@@ -1,0 +1,4 @@
+# Use LF in the repository and in every working copy, so gofmt and shell
+# commands behave the same on Windows, Linux and inside Docker. This takes
+# precedence over core.autocrlf. Git detects binary files on its own.
+* text=auto eol=lf
