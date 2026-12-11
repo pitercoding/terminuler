@@ -6,10 +6,12 @@ import {
   AppointmentForm,
   type CustomerDetails,
 } from "@/components/AppointmentForm";
+import { BrandMark } from "@/components/BrandMark";
 import { AppointmentSuccess } from "@/components/AppointmentSuccess";
 import { DateSelector } from "@/components/DateSelector";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { StepCard } from "@/components/StepCard";
+import { focusRingClassName } from "@/components/styles";
 import {
   TimeSlotGrid,
   TimeSlotGridSkeleton,
@@ -212,30 +214,41 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-12 sm:py-16">
-      <nav className="mb-10 flex items-center justify-between">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-700">
-          Terminuler
-        </p>
+    <main className="mx-auto w-full max-w-2xl px-4 py-6 sm:py-8">
+      <nav className="mb-10 flex items-center justify-between gap-4">
+        <BrandMark />
 
         {/* Only navigates: the proxy shows the Clerk sign-in when needed. */}
         <Link
           href="/admin"
-          className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+          className={`flex min-h-11 items-center gap-2 rounded-full border-[1.5px] border-forest px-4 text-[15px] font-semibold text-forest transition-colors hover:bg-forest/10 ${focusRingClassName}`}
         >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-4"
+          >
+            <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+            <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+          </svg>
           Admin
         </Link>
       </nav>
 
       {!createdAppointment && (
-        <header className="mb-10 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+        <header className="mb-8 text-center">
+          <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-[42px] sm:leading-[1.1]">
             Book your appointment
           </h1>
-          <p className="mt-3 text-slate-600">
+          <p className="mt-3 text-base text-ink-soft sm:text-[17px]">
             Choose a date and a convenient time for your visit.
           </p>
-          <p className="mx-auto mt-4 max-w-md rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          <p className="mx-auto mt-4 max-w-md rounded-[10px] bg-clay-soft px-4 py-2.5 text-sm text-clay">
             This is a portfolio demo. Please use made-up contact details.
           </p>
         </header>

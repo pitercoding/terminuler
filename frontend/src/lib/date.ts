@@ -19,8 +19,8 @@ export function formatDisplayDate(date: string): string {
  * Returns today's date in the browser's timezone as YYYY-MM-DD.
  * toISOString() is not used because it returns the date in UTC.
  */
-export function getTodayDate(): string {
-  return toCalendarDate(new Date());
+export function getTodayDate(now: Date = new Date()): string {
+  return toCalendarDate(now);
 }
 
 /** How far ahead the API accepts bookings; mirrors its maxBookingDays. */
@@ -63,4 +63,16 @@ function toCalendarDate(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+/** Formats a calendar date (YYYY-MM-DD) briefly, e.g. "Mon, Sep 28, 2026". */
+export function formatShortDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }

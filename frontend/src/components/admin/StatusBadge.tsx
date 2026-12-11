@@ -6,11 +6,11 @@ const statusBadges: Record<
 > = {
   confirmed: {
     label: "Confirmed",
-    className: "bg-teal-50 text-teal-700 ring-teal-600/20",
+    className: "bg-moss text-forest-dark ring-forest/20",
   },
   cancelled: {
     label: "Cancelled",
-    className: "bg-slate-100 text-slate-600 ring-slate-500/20",
+    className: "bg-clay-soft text-clay ring-clay/20",
   },
 };
 
@@ -26,7 +26,7 @@ export function StatusBadge({ status }: { status: AppointmentStatus }) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${badge.className}`}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-[13px] font-bold ring-1 ring-inset ${badge.className}`}
     >
       {badge.label}
     </span>

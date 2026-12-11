@@ -123,3 +123,25 @@ test("cancels an appointment and frees its slot", async ({ page }) => {
   await chooseDate(page, booking.date);
   await expect(slotButton(page, booking.slot)).toBeVisible();
 });
+
+test("summarizes the appointments that are still ahead", async ({ page }) => {
+  await bookAppointment(page, 42, "Poucas Trancas");
+
+  await openDashboard(page);
+
+  const upcoming = page
+    .locator("div", { has: page.getByText("Upcoming", { exact: true }) })
+    .last();
+
+  await expect(page.getByText("Next appointment")).toBeVisible();
+  await expect(page.getByText("Today", { exact: true })).toBeVisible();
+
+  // The number matches the confirmed rows of the table, which are the only
+  // ones counted: cancelled appointments are not ahead of the admin.
+  const confirmedRows = await page
+    .getByRole("row")
+    .filter({ hasText: "Confirmed" })
+    .count();
+
+  await expect(upcoming.locator("dd")).toHaveText(String(confirmedRows));
+});

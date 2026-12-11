@@ -1,7 +1,11 @@
 import { useRef, useState } from "react";
 import { AppointmentsList } from "@/components/admin/AppointmentsList";
 import { AppointmentsTable } from "@/components/admin/AppointmentsTable";
-import { inputClassName, labelClassName } from "@/components/styles";
+import {
+  inputClassName,
+  labelClassName,
+  secondaryButtonClassName,
+} from "@/components/styles";
 import type {
   Appointment,
   AppointmentStatus,
@@ -122,28 +126,28 @@ export function AppointmentsBrowser({
           type="button"
           onClick={clearFilters}
           disabled={!filtersActive}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`min-h-11 py-2 text-sm ${secondaryButtonClassName}`}
         >
           Clear filters
         </button>
       </div>
 
       {/* Announced to screen readers as the filters change. */}
-      <p role="status" className="mt-4 text-sm text-slate-500">
+      <p role="status" className="mt-4 text-sm text-ink-soft">
         Showing {filteredAppointments.length} of {appointments.length}{" "}
         {appointments.length === 1 ? "appointment" : "appointments"}
       </p>
 
       <div className="mt-4">
         {filteredAppointments.length === 0 ? (
-          <div className="rounded-xl bg-slate-50 px-4 py-6 text-center">
-            <p className="text-sm text-slate-600">
+          <div className="rounded-xl bg-sand px-4 py-6 text-center">
+            <p className="text-sm text-ink-soft">
               No appointments match your filters.
             </p>
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-3 rounded-lg px-4 py-2.5 text-sm font-semibold text-teal-700 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+              className="mt-3 min-h-11 rounded-lg px-4 text-sm font-semibold text-clay underline underline-offset-4 hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
             >
               Clear filters
             </button>

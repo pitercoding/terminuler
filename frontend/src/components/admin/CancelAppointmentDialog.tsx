@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { secondaryButtonClassName } from "@/components/styles";
 import { formatDisplayDate } from "@/lib/date";
 import type { Appointment } from "@/services/appointmentService";
 
@@ -40,20 +41,20 @@ export function CancelAppointmentDialog({
         }
       }}
       onClose={onClose}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-6 shadow-xl backdrop:bg-slate-900/40 sm:p-8"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-card p-6 shadow-xl backdrop:bg-ink/50 sm:p-8"
     >
       <h2
         id="cancel-dialog-title"
-        className="text-lg font-semibold text-slate-900"
+        className="font-display text-xl font-semibold text-ink"
       >
         Cancel appointment?
       </h2>
 
-      <div className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm">
-        <p className="font-medium text-slate-900">
+      <div className="mt-4 rounded-xl bg-sand px-4 py-3 text-sm">
+        <p className="font-semibold text-ink">
           {appointment.customer_name}
         </p>
-        <p className="mt-0.5 tabular-nums text-slate-600">
+        <p className="mt-0.5 tabular-nums text-ink-soft">
           {formatDisplayDate(appointment.appointment_date)} ·{" "}
           {appointment.start_time}–{appointment.end_time}
         </p>
@@ -61,7 +62,7 @@ export function CancelAppointmentDialog({
 
       <p
         id="cancel-dialog-description"
-        className="mt-4 text-sm text-slate-600"
+        className="mt-4 text-sm text-ink-soft"
       >
         The time slot becomes available for booking again. This action cannot be
         undone.
@@ -79,7 +80,7 @@ export function CancelAppointmentDialog({
           autoFocus
           disabled={cancelling}
           onClick={() => dialogRef.current?.close()}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`min-h-11 py-2 text-sm ${secondaryButtonClassName}`}
         >
           Keep appointment
         </button>
@@ -87,7 +88,7 @@ export function CancelAppointmentDialog({
           type="button"
           disabled={cancelling}
           onClick={onConfirm}
-          className="rounded-lg bg-red-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-11 rounded-xl bg-clay px-5 py-2 text-sm font-semibold text-cream shadow-sm transition-colors hover:bg-clay-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-60"
         >
           {cancelling ? "Cancelling…" : "Cancel appointment"}
         </button>

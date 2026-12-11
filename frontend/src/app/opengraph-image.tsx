@@ -18,19 +18,19 @@ export default function OpenGraphImage() {
           flexDirection: "column",
           justifyContent: "center",
           padding: "0 96px",
-          background: "#0f766e",
-          color: "white",
+          background: "#40574d",
+          color: "#f8f1e4",
         }}
       >
         <svg width="120" height="120" viewBox="0 0 32 32">
-          <rect x="8" y="9" width="16" height="15" rx="2.5" fill="none" stroke="#fff" strokeWidth="2" />
-          <path d="M8 14h16M12 7v4M20 7v4" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-          <path d="m13 18.5 2 2 4-4" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="8" y="9" width="16" height="15" rx="2.5" fill="none" stroke="#edd9c5" strokeWidth="2" />
+          <path d="M8 14h16M12 7v4M20 7v4" stroke="#edd9c5" strokeWidth="2" strokeLinecap="round" />
+          <path d="m13 18.5 2 2 4-4" fill="none" stroke="#edd9c5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <div style={{ marginTop: 40, fontSize: 112, fontWeight: 700 }}>
           {SITE_NAME}
         </div>
-        <div style={{ marginTop: 16, fontSize: 44, color: "#ccfbf1" }}>
+        <div style={{ marginTop: 16, fontSize: 44, color: "#edd9c5" }}>
           Book your appointment online
         </div>
       </div>

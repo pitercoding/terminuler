@@ -12,20 +12,20 @@ interface TimeSlotGridProps {
 
 const headingId = "available-times-heading";
 
-const gridClassName = "mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4";
+const gridClassName = "mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4";
 
 const slotClassName =
-  "rounded-xl border px-3 py-3 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60";
+  "min-h-12 rounded-xl border-[1.5px] px-3 py-3 text-[15px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-60";
 
 const idleSlotClassName =
-  "border-slate-200 bg-white text-slate-700 enabled:hover:border-teal-600 enabled:hover:bg-teal-50 enabled:hover:text-teal-800";
+  "border-line-strong bg-white text-ink enabled:hover:border-forest enabled:hover:bg-moss";
 
 const selectedSlotClassName =
-  "border-teal-700 bg-teal-700 text-white shadow-sm";
+  "border-forest bg-forest font-bold text-cream shadow-sm";
 
 function Heading() {
   return (
-    <h3 id={headingId} className="text-sm font-medium text-slate-700">
+    <h3 id={headingId} className="text-sm font-semibold text-ink">
       Available times
     </h3>
   );
@@ -43,11 +43,11 @@ export function TimeSlotGrid({
       <Heading />
 
       {slots.length === 0 ? (
-        <div className="mt-3 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center">
-          <p className="font-medium text-slate-700">
+        <div className="mt-3 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center">
+          <p className="font-semibold text-ink">
             No appointments are available for this date.
           </p>
-          <p className="mt-1 text-sm text-slate-500">{emptyHint}</p>
+          <p className="mt-1 text-sm text-ink-soft">{emptyHint}</p>
         </div>
       ) : (
         <div role="group" aria-labelledby={headingId} className={gridClassName}>
@@ -100,13 +100,13 @@ export function TimeSlotGridSkeleton() {
         {Array.from({ length: 8 }, (_, index) => (
           <div
             key={index}
-            className="h-11.5 animate-pulse rounded-xl bg-slate-100"
+            className="h-12 animate-pulse rounded-xl bg-sand"
           />
         ))}
       </div>
 
       {isSlow && (
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-ink-soft">
           The demo server is waking up. This can take up to a minute.
         </p>
       )}

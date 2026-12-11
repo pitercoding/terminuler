@@ -3,9 +3,12 @@
 import { SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { useState } from "react";
+import { AppointmentsSummary } from "@/components/admin/AppointmentsSummary";
 import { AppointmentsBrowser } from "@/components/admin/AppointmentsBrowser";
 import { CancelAppointmentDialog } from "@/components/admin/CancelAppointmentDialog";
+import { BrandMark } from "@/components/BrandMark";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { cardClassName, focusRingClassName } from "@/components/styles";
 import { useAdminAppointments } from "@/hooks/useAdminAppointments";
 import {
   AppointmentApiError,
@@ -58,47 +61,63 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-      <nav className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <Link
-          href="/"
-          className="rounded-lg py-2.5 text-sm font-medium text-slate-600 transition-colors hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-        >
-          <span aria-hidden="true">←</span> Back to booking
-        </Link>
+    <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8 xl:max-w-7xl">
+      <nav className="mb-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex items-center gap-3">
+          <BrandMark />
+          <span className="rounded-full bg-sage-soft px-2.5 py-1 text-[13px] font-semibold text-forest-dark">
+            Admin
+          </span>
+        </div>
 
-        {/* Clerk ends the session; /admin then shows the sign-in again. */}
-        <SignOutButton redirectUrl="/admin">
-          <button
-            type="button"
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className={`flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-forest transition-colors hover:bg-forest/10 sm:px-4 ${focusRingClassName}`}
           >
-            Logout
-          </button>
-        </SignOutButton>
+            <span aria-hidden="true">←</span>
+            <span className="ml-1.5">Back to booking</span>
+          </Link>
+
+          {/* Clerk ends the session; /admin then shows the sign-in again. */}
+          <SignOutButton redirectUrl="/admin">
+            <button
+              type="button"
+              className={`min-h-11 rounded-full border-[1.5px] border-forest px-4 text-[15px] font-semibold text-forest transition-colors hover:bg-forest/10 ${focusRingClassName}`}
+            >
+              Logout
+            </button>
+          </SignOutButton>
+        </div>
       </nav>
 
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
           Admin Dashboard
         </h1>
-        <p className="mt-2 text-slate-600">
+        <p className="mt-2 text-ink-soft sm:text-[17px]">
           Upcoming appointments, from today onwards.
         </p>
       </header>
 
+      {state.status === "loaded" && (
+        <div className="mt-6">
+          <AppointmentsSummary appointments={state.appointments} />
+        </div>
+      )}
+
       <section
         aria-labelledby="appointments-heading"
         aria-busy={state.status === "loading"}
-        className="mt-8 rounded-2xl border border-slate-200 bg-white px-4 py-6 shadow-sm sm:p-8"
+        className={`mt-6 ${cardClassName} px-4 py-6 sm:p-8`}
       >
         <h2
           id="appointments-heading"
-          className="text-lg font-semibold text-slate-900"
+          className="font-display text-xl font-semibold text-ink sm:text-[22px]"
         >
           Appointments
           {state.status === "loaded" && (
-            <span className="ml-2 text-sm font-normal text-slate-500">
+            <span className="ml-2 font-sans text-[15px] font-normal text-ink-soft">
               ({state.appointments.length})
             </span>
           )}
@@ -106,7 +125,7 @@ export default function AdminPage() {
 
         <div className="mt-6">
           {state.status === "loading" && (
-            <p role="status" className="text-sm text-slate-500">
+            <p role="status" className="text-sm text-ink-soft">
               Loading appointments…
             </p>
           )}
@@ -120,7 +139,7 @@ export default function AdminPage() {
 
           {state.status === "loaded" &&
             (state.appointments.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-ink-soft">
                 No upcoming appointments.
               </p>
             ) : (

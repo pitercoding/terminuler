@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { ErrorMessage } from "@/components/ErrorMessage";
-import { inputClassName, labelClassName } from "@/components/styles";
+import {
+  inputClassName,
+  labelClassName,
+  primaryButtonClassName,
+} from "@/components/styles";
 import { formatDisplayDate } from "@/lib/date";
 import { scrollIntoView } from "@/lib/scroll";
 import type { AvailableSlot } from "@/services/appointmentService";
@@ -48,15 +52,15 @@ export function AppointmentForm({
   return (
     // scroll-mt leaves room for the card title above the form.
     <div ref={containerRef} className="scroll-mt-28">
-      <div className="flex flex-col gap-3 rounded-xl bg-teal-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl bg-sage-soft px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
+          <p className="text-xs font-bold uppercase tracking-wide text-forest-dark">
             Selected appointment
           </p>
-          <p className="mt-1 font-semibold text-slate-900">
+          <p className="mt-1 font-semibold text-ink">
             {formatDisplayDate(date)}
           </p>
-          <p className="text-sm tabular-nums text-slate-700">
+          <p className="text-sm tabular-nums text-ink">
             {slot.start_time} – {slot.end_time}
           </p>
         </div>
@@ -65,7 +69,7 @@ export function AppointmentForm({
           type="button"
           onClick={onChangeTime}
           disabled={isSubmitting}
-          className="self-start rounded-lg px-3 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
+          className="min-h-11 self-start rounded-lg px-3 text-sm font-semibold text-clay underline underline-offset-4 hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
         >
           Change time
         </button>
@@ -140,7 +144,7 @@ export function AppointmentForm({
 
           <button
             type="submit"
-            className="w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full py-3.5 text-[17px] ${primaryButtonClassName}`}
           >
             {isSubmitting ? "Confirming appointment…" : "Confirm appointment"}
           </button>
