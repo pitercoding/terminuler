@@ -7,7 +7,7 @@ require (
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
-	github.com/resend/resend-go/v4 v4.16.0
+	github.com/resend/resend-go/v4 v4.16.1
 	gopkg.in/yaml.v3 v3.0.1
 )
 
