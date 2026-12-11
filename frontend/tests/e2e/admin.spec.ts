@@ -57,6 +57,15 @@ async function openDashboard(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+test("is kept out of search results", async ({ page }) => {
+  await openDashboard(page);
+
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+});
+
 test("lists, searches and filters the appointments", async ({ page }) => {
   const booking = await bookAppointment(page, 28, "Racha Cuca");
 

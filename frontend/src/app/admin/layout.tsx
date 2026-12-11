@@ -6,6 +6,9 @@ import type { Metadata } from "next";
 // not repeat the dashboard heading.
 export const metadata: Metadata = {
     title: "Admin",
+    // Behind a sign-in, so crawlers cannot read it anyway; this also keeps
+    // the sign-in redirect out of search results.
+    robots: { index: false, follow: false },
 };
 
 /**
