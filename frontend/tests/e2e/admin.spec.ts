@@ -73,6 +73,8 @@ test("lists, searches and filters the appointments", async ({ page }) => {
 
   const row = page.getByRole("row", { name: booking.name });
 
+  // Other tests add appointments, so the row may be on a later page.
+  await page.getByLabel("Search").fill(booking.name);
   await expect(row).toBeVisible();
   await expect(row.getByText("Confirmed")).toBeVisible();
 
@@ -100,6 +102,8 @@ test("cancels an appointment and frees its slot", async ({ page }) => {
   });
   const dialog = page.getByRole("dialog", { name: "Cancel appointment?" });
 
+  await page.getByLabel("Search").fill(booking.name);
+
   // Backing out of the dialog changes nothing.
   await cancelButton.click();
   await dialog.getByRole("button", { name: "Keep appointment" }).click();
@@ -117,6 +121,7 @@ test("cancels an appointment and frees its slot", async ({ page }) => {
 
   // The status was stored, not only changed on screen.
   await page.reload();
+  await page.getByLabel("Search").fill(booking.name);
   await expect(row.getByText("Cancelled")).toBeVisible();
 
   await page.goto("/");
@@ -136,12 +141,55 @@ test("summarizes the appointments that are still ahead", async ({ page }) => {
   await expect(page.getByText("Next appointment")).toBeVisible();
   await expect(page.getByText("Today", { exact: true })).toBeVisible();
 
-  // The number matches the confirmed rows of the table, which are the only
-  // ones counted: cancelled appointments are not ahead of the admin.
-  const confirmedRows = await page
-    .getByRole("row")
-    .filter({ hasText: "Confirmed" })
-    .count();
+  // The number matches the confirmed appointments, which are the only ones
+  // counted: cancelled appointments are not ahead of the admin.
+  await page.getByLabel("Status").selectOption("confirmed");
 
-  await expect(upcoming.locator("dd")).toHaveText(String(confirmedRows));
+  const showing = await page.getByText(/^Showing \d+ of \d+/).innerText();
+  const confirmed = showing.match(/^Showing (\d+)/)![1];
+
+  await expect(upcoming.locator("dd")).toHaveText(confirmed);
+});
+
+test("shows ten appointments per page", async ({ page }) => {
+  // A fixed list from a stubbed API: the number of pages does not depend on
+  // what the other tests booked.
+  const appointments = Array.from({ length: 23 }, (_, index) => ({
+    id: index + 1,
+    appointment_date: bookableDate(14),
+    start_time: "09:00",
+    end_time: "10:00",
+    customer_name: `Customer ${String(index + 1).padStart(2, "0")}`,
+    customer_phone: "+49 151 33333333",
+    customer_email: "customer@example.com",
+    status: "confirmed",
+  }));
+
+  await page.route("**/api/admin/appointments", (route) =>
+    route.fulfill({ json: appointments }),
+  );
+  await openDashboard(page);
+
+  const rows = page.getByRole("row", { name: /Customer \d+/ });
+  const pages = page.getByRole("navigation", { name: "Appointment pages" });
+  const previous = pages.getByRole("button", { name: "Previous" });
+  const next = pages.getByRole("button", { name: "Next" });
+
+  await expect(rows).toHaveCount(10);
+  await expect(pages.getByText("Page 1 of 3")).toBeVisible();
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+
+  await next.click();
+  await next.click();
+  await expect(pages.getByText("Page 3 of 3")).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+
+  // A new search starts from the first page, and one page needs no buttons.
+  await page.getByLabel("Search").fill("Customer 0");
+  await expect(rows).toHaveCount(9);
+  await expect(pages).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(pages.getByText("Page 1 of 3")).toBeVisible();
 });
