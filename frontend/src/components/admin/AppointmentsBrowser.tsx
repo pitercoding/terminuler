@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { AppointmentsList } from "@/components/admin/AppointmentsList";
 import { AppointmentsTable } from "@/components/admin/AppointmentsTable";
+import { Pagination } from "@/components/admin/Pagination";
 import {
   inputClassName,
   labelClassName,
@@ -10,6 +11,9 @@ import type {
   Appointment,
   AppointmentStatus,
 } from "@/services/appointmentService";
+import { scrollIntoView } from "@/lib/scroll";
+
+const PAGE_SIZE = 10;
 
 type AppointmentStatusFilter = "all" | AppointmentStatus;
 
@@ -46,8 +50,8 @@ function matchesFilters(
 }
 
 /**
- * The loaded appointments with their search and status filters, shown as a
- * list or a table depending on the screen width.
+ * The loaded appointments with their search and status filters, shown ten per
+ * page as a list or a table depending on the screen width.
  */
 export function AppointmentsBrowser({
   appointments,
@@ -60,7 +64,9 @@ export function AppointmentsBrowser({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] =
     useState<AppointmentStatusFilter>("all");
+  const [page, setPage] = useState(1);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLParagraphElement>(null);
 
   const query = search.trim().toLowerCase();
   const filtersActive = query !== "" || statusFilter !== "all";
@@ -71,6 +77,24 @@ export function AppointmentsBrowser({
     matchesFilters(appointment, query, statusFilter),
   );
 
+  // Clamped because cancelling can remove the only item of the last page
+  // while a status filter is active.
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredAppointments.length / PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, pageCount);
+  const pageAppointments = filteredAppointments.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
+  function changePage(newPage: number) {
+    setPage(newPage);
+    // The buttons are below the list: show the new page from its start.
+    scrollIntoView(resultsRef.current, "start");
+  }
+
   /**
    * Resets both filters and moves focus to the search field, since the
    * "Clear filters" button that was used may disappear.
@@ -78,6 +102,7 @@ export function AppointmentsBrowser({
   function clearFilters() {
     setSearch("");
     setStatusFilter("all");
+    setPage(1);
     searchInputRef.current?.focus();
   }
 
@@ -93,7 +118,10 @@ export function AppointmentsBrowser({
             id="appointment-search"
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name, email or phone"
             autoComplete="off"
             className={inputClassName}
@@ -110,6 +138,7 @@ export function AppointmentsBrowser({
             onChange={(event) => {
               if (isStatusFilter(event.target.value)) {
                 setStatusFilter(event.target.value);
+                setPage(1);
               }
             }}
             className={inputClassName}
@@ -133,7 +162,11 @@ export function AppointmentsBrowser({
       </div>
 
       {/* Announced to screen readers as the filters change. */}
-      <p role="status" className="mt-4 text-sm text-ink-soft">
+      <p
+        ref={resultsRef}
+        role="status"
+        className="mt-4 scroll-mt-4 text-sm text-ink-soft"
+      >
         Showing {filteredAppointments.length} of {appointments.length}{" "}
         {appointments.length === 1 ? "appointment" : "appointments"}
       </p>
@@ -155,13 +188,20 @@ export function AppointmentsBrowser({
         ) : (
           <>
             <AppointmentsList
-              appointments={filteredAppointments}
+              appointments={pageAppointments}
               onCancel={onCancel}
             />
             <AppointmentsTable
-              appointments={filteredAppointments}
+              appointments={pageAppointments}
               onCancel={onCancel}
             />
+            {pageCount > 1 && (
+              <Pagination
+                page={currentPage}
+                pageCount={pageCount}
+                onPageChange={changePage}
+              />
+            )}
           </>
         )}
       </div>
